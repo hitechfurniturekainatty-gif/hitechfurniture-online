@@ -74,8 +74,20 @@ jobs:
           set -euo pipefail
           for v in HOST USER PASS; do [ -n "${!v}" ] || { echo "Missing Hostinger secret $v"; exit 1; }; done
           export LFTP_PASSWORD="$PASS"
-          lftp_cmd() { lftp -e "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30; $1; bye" --env-password -u "$USER" "ftp://$HOST"; }
-          lftp_cmd "mkdir -pf $BACKUP_DIR; cd $BACKUP_DIR; put $RUNNER_TEMP/$FILE -o $FILE.part; mv $FILE.part $FILE"
+          # Each lftp call is capped at 5 minutes, so a hung connection fails fast and can be retried.
+          lftp_cmd() { timeout 300 lftp -e "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate no; set net:max-retries 2; set net:timeout 30; $1; bye" --env-password -u "$USER" "ftp://$HOST"; }
+          # Hostinger sometimes refuses connections for a while (one night's upload timed out and
+          # the next night was fine), so try the upload up to 4 times, 2 minutes apart.
+          uploaded=0
+          for attempt in 1 2 3 4; do
+            if lftp_cmd "mkdir -pf $BACKUP_DIR; cd $BACKUP_DIR; put $RUNNER_TEMP/$FILE -o $FILE.part; mv $FILE.part $FILE"; then
+              uploaded=1
+              break
+            fi
+            echo "Upload attempt $attempt failed"
+            [ "$attempt" -lt 4 ] && sleep 120
+          done
+          [ "$uploaded" = 1 ] || { echo "Upload to Hostinger failed after 4 attempts"; exit 1; }
           # Delete everything except the newest $KEEP backups.
           old=$(lftp_cmd "cls -1 --sort=name $BACKUP_DIR/hitech-db-*.dump.gpg" | sort | head -n -"$KEEP" || true)
           for f in $old; do lftp_cmd "rm $f"; done
