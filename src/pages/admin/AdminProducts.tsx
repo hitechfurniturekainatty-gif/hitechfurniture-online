@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ImageUploader, type UploadedImage } from "@/components/admin/ImageUploader";
@@ -130,6 +130,13 @@ const emptyForm: FormState = {
   publish_immediately: true,
 };
 
+// Small resized copy of a storage photo so the admin grid doesn't download full HD originals.
+const thumb = (url: string | undefined, width: number) => {
+  if (!url) return undefined;
+  if (!url.includes("/storage/v1/object/public/")) return url;
+  return url.replace("/object/public/", "/render/image/public/") + (url.includes("?") ? "&" : "?") + `width=${width}&quality=70&resize=contain`;
+};
+
 const AdminProducts = () => {
   const { isAdmin, isOfficeStaff, loading: authLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
@@ -139,6 +146,12 @@ const AdminProducts = () => {
   const [locationsDialogOpen, setLocationsDialogOpen] = useState(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [search, setSearch] = useState("");
+  // Typing stays instant; the heavy filtering/re-render runs on the deferred value.
+  const deferredSearch = useDeferredValue(search);
+  // Only render the first batch of rows; more load as the user scrolls.
+  const PAGE_SIZE = 60;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const [filterProductName, setFilterProductName] = useState<string>("__all__");
   const [filterProductCode, setFilterProductCode] = useState<string>("__all__");
   const [open, setOpen] = useState(false);
@@ -257,6 +270,19 @@ const AdminProducts = () => {
     setLocations((data ?? []) as unknown as Location[]);
   };
 
+  // Lower-cased search text per product, built once per product load (not per keystroke).
+  const searchIndex = useMemo(() => {
+    const m = new Map<string, { name: string; code: string; nameC: string; codeC: string; codeName: string; all: string }>();
+    const compact = (v: string) => v.replace(/[^a-z0-9]/g, "");
+    for (const p of products) {
+      const name = (p.product_name ?? "").toLowerCase();
+      const code = (p.product_code ?? "").toLowerCase();
+      const rest = [p.material ?? "", p.description ?? "", ...(p.available_colors ?? [])].join(" ").toLowerCase();
+      m.set(p.id, { name, code, nameC: compact(name), codeC: compact(code), codeName: `${name} ${code}`, all: `${name} ${code} ${rest}` });
+    }
+    return m;
+  }, [products]);
+
   const filtered = useMemo(() => {
     let list = products;
     if (showLowStockOnly) {
@@ -302,18 +328,43 @@ const AdminProducts = () => {
     if (filterProductCode !== "__all__") {
       list = list.filter((p) => p.product_code === filterProductCode);
     }
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter((p) =>
-        p.product_name.toLowerCase().includes(q) ||
-        p.product_code.toLowerCase().includes(q) ||
-        (p.material ?? "").toLowerCase().includes(q) ||
-        (p.description ?? "").toLowerCase().includes(q) ||
-        (p.available_colors ?? []).some((c) => c.toLowerCase().includes(q))
-      );
+    const q = deferredSearch.trim().toLowerCase();
+    if (q) {
+      const compact = (v: string) => v.replace(/[^a-z0-9]/g, "");
+      const qc = compact(q);
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const scored: { p: Product; score: number; i: number }[] = [];
+      list.forEach((p, i) => {
+        const ix = searchIndex.get(p.id);
+        if (!ix) return;
+        let score = -1;
+        if (ix.code === q || (qc && ix.codeC === qc)) score = 0;
+        else if (ix.name === q || (qc && ix.nameC === qc)) score = 1;
+        else if (ix.code.startsWith(q) || (qc && ix.codeC.startsWith(qc))) score = 2;
+        else if (ix.name.startsWith(q) || (qc && ix.nameC.startsWith(qc))) score = 3;
+        else if (ix.code.includes(q)) score = 4;
+        else if (ix.name.includes(q)) score = 5;
+        else if (tokens.every((t) => ix.codeName.includes(t))) score = 6;
+        else if (tokens.every((t) => ix.all.includes(t))) score = 7;
+        if (score >= 0) scored.push({ p, score, i });
+      });
+      // Exact code/name matches first; ties keep the original (newest-first) order.
+      scored.sort((a, b) => a.score - b.score || a.i - b.i);
+      list = scored.map((x) => x.p);
     }
     return list;
-  }, [products, search, showLowStockOnly, showDraftsOnly, filterMainCat, filterSubCat, filterColor, filterPriceMin, filterPriceMax, filterProductName, filterProductCode, filterBuilding, filterFloor, filterLocId, locations]);
+  }, [products, deferredSearch, searchIndex, showLowStockOnly, showDraftsOnly, filterMainCat, filterSubCat, filterColor, filterPriceMin, filterPriceMax, filterProductName, filterProductCode, filterBuilding, filterFloor, filterLocId, locations]);
+  const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [filtered, viewMode]);
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || visibleCount >= filtered.length) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setVisibleCount((c) => c + PAGE_SIZE);
+    }, { rootMargin: "600px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleCount, filtered.length, viewMode]);
   const fBuildings = useMemo(() => Array.from(new Set(locations.map((l) => l.building))), [locations]);
   const fFloors = useMemo(() => filterBuilding === "__none__" ? [] : Array.from(new Set(locations.filter((l) => filterBuilding === "__all__" || l.building === filterBuilding).map((l) => l.floor))), [locations, filterBuilding]);
   const fParts = useMemo(() => filterBuilding === "__none__" ? [] : locations.filter((l) => (filterBuilding === "__all__" || l.building === filterBuilding) && (filterFloor === "__all__" || l.floor === filterFloor)), [locations, filterBuilding, filterFloor]);
@@ -1327,7 +1378,7 @@ const AdminProducts = () => {
                                   >
                                     <div className="relative aspect-square bg-muted">
                                       {cover ? (
-                                        <img src={cover} alt={p.product_name} className="h-full w-full object-contain p-2" />
+                                        <img src={thumb(cover, 420)} alt={p.product_name} loading="lazy" decoding="async" className="h-full w-full object-contain p-2" />
                                       ) : (
                                         <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">No image</div>
                                       )}
@@ -1371,7 +1422,7 @@ const AdminProducts = () => {
                                       className="flex w-full items-center gap-3 p-3 text-left hover:bg-accent/40"
                                     >
                                       <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md bg-muted">
-                                        {cover ? <img src={cover} alt="" className="h-full w-full object-contain p-1" /> : null}
+                                        {cover ? <img src={thumb(cover, 160)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain p-1" /> : null}
                                       </div>
                                       <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{toTitleCase(p.product_name)}</p>
@@ -1414,7 +1465,7 @@ const AdminProducts = () => {
             {filtered.length === 0 && (
               <li className="p-12 text-center text-muted-foreground">No products yet. Click "Add product" to begin.</li>
             )}
-            {filtered.map((p) => {
+            {visible.map((p) => {
               const cover = p.product_images.sort((a, b) => a.display_order - b.display_order)[0]?.image_url;
               const isSelected = selected.has(p.id);
               const isLow = p.stock_quantity <= (p.reorder_level ?? 5);
@@ -1428,7 +1479,7 @@ const AdminProducts = () => {
                     className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
                   />
                   <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-16 sm:w-16">
-                    {cover ? <img src={cover} alt="" className="h-full w-full object-contain p-1" /> : null}
+                    {cover ? <img src={thumb(cover, 160)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain p-1" /> : null}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1492,6 +1543,11 @@ const AdminProducts = () => {
               );
             })}
           </ul>
+          {visible.length < filtered.length && (
+            <div ref={loadMoreRef} className="p-4 text-center text-xs text-muted-foreground">
+              Showing {visible.length} of {filtered.length} — loading more…
+            </div>
+          )}
         </CardContent>
       </Card>
       ) : (
@@ -1502,7 +1558,7 @@ const AdminProducts = () => {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-              {filtered.map((p) => {
+              {visible.map((p) => {
                 const cover = p.product_images.sort((a, b) => a.display_order - b.display_order)[0]?.image_url;
                 const isSelected = selected.has(p.id);
                 const isLow = p.stock_quantity <= (p.reorder_level ?? 5);
@@ -1517,7 +1573,7 @@ const AdminProducts = () => {
                       title="Double-click photo to edit product"
                     >
                       {cover ? (
-                        <img src={cover} alt={p.product_name} className="h-full w-full object-contain p-2" draggable={false} />
+                        <img src={thumb(cover, 420)} alt={p.product_name} loading="lazy" decoding="async" className="h-full w-full object-contain p-2" draggable={false} />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">No image</div>
                       )}
@@ -1594,6 +1650,11 @@ const AdminProducts = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+          {visible.length < filtered.length && (
+            <div ref={loadMoreRef} className="p-4 text-center text-xs text-muted-foreground">
+              Showing {visible.length} of {filtered.length} — loading more…
             </div>
           )}
         </div>
