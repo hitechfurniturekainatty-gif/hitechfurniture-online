@@ -31,6 +31,14 @@ const AdminSchemeCalculator = () => {
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [vendorQuery, setVendorQuery] = useState("");
   const [fy, setFy] = useState(currentFy());
+  // All financial years from FY 2020-21 to next year stay selectable; a year typed via "+" outside this range is added too.
+  const fyOptions = useMemo(() => {
+    const first = 2020, last = currentFy() + 1;
+    const years: number[] = [];
+    for (let y = first; y <= last; y++) years.push(y);
+    if (!years.includes(fy)) years.push(fy);
+    return years.sort((a, b) => a - b);
+  }, [fy]);
   const [mode, setMode] = useState<TimelineMode>("monthly");
   const [periodRecords, setPeriodRecords] = useState<PeriodBenefitRecord[]>([]);
   const [periodLoading, setPeriodLoading] = useState(false);
@@ -153,7 +161,7 @@ const AdminSchemeCalculator = () => {
       <TabsContent value="calc" className="space-y-5 pt-4">
         <div className="rounded-2xl border bg-card p-4 shadow-sm"><div className="flex flex-wrap items-end gap-3">
           <div className="relative min-w-[260px] flex-1"><Label className="text-xs">Vendor</Label><Input value={vendor ? `${vendor.name}${vendor.place ? ` — ${vendor.place}` : ""}` : vendorQuery} onChange={(e) => { setVendorQuery(e.target.value); setVendorId(null); }} placeholder="Search vendor…" />{vendorQuery && !vendor && <div className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-popover shadow-lg">{filteredParties.map((p) => <button key={p.id} className="block w-full px-3 py-2 text-left text-sm hover:bg-accent" onClick={() => { setVendorId(p.id); setVendorQuery(""); }}>{p.name}{p.place ? ` — ${p.place}` : ""}</button>)}</div>}</div>
-          <div><Label className="text-xs">Financial Year</Label><div className="flex gap-2"><Select value={String(fy)} onValueChange={(v) => setFy(Number(v))}><SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger><SelectContent>{[currentFy()-2,currentFy()-1,currentFy(),currentFy()+1].map((y) => <SelectItem key={y} value={String(y)}>FY {y}–{String(y+1).slice(-2)}</SelectItem>)}</SelectContent></Select><Button variant="outline" size="icon" onClick={() => { const raw=window.prompt("FY starting year"); const y=Number(raw); if(y>=2000&&y<=2100)setFy(y); }}><Plus className="h-4 w-4" /></Button></div></div>
+          <div><Label className="text-xs">Financial Year</Label><div className="flex gap-2"><Select value={String(fy)} onValueChange={(v) => setFy(Number(v))}><SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger><SelectContent>{fyOptions.map((y) => <SelectItem key={y} value={String(y)}>FY {y}–{String(y+1).slice(-2)}</SelectItem>)}</SelectContent></Select><Button variant="outline" size="icon" onClick={() => { const raw=window.prompt("FY starting year"); const y=Number(raw); if(y>=2000&&y<=2100)setFy(y); }}><Plus className="h-4 w-4" /></Button></div></div>
           <div><Label className="text-xs">Timeline</Label><Select value={mode} onValueChange={(v) => setMode(v as TimelineMode)}><SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="monthly">Monthly</SelectItem><SelectItem value="quarterly">Quarterly</SelectItem><SelectItem value="halfyearly">Half-Yearly</SelectItem><SelectItem value="yearly">Yearly</SelectItem></SelectContent></Select></div>
         </div></div>
         {!vendor ? <div className="rounded-xl border-2 border-dashed bg-muted/30 p-12 text-center"><TrendingUp className="mx-auto mb-3 h-10 w-10 text-muted-foreground" /><p className="text-sm text-muted-foreground">Pick a vendor to open the scheme dashboard.</p></div> : loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div> : <>
