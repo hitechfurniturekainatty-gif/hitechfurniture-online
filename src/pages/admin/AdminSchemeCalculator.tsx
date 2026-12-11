@@ -18,14 +18,19 @@ import { PartiesTab } from "@/components/scheme-calculator/PartiesTab";
 import { SchemesTab } from "@/components/scheme-calculator/SchemesTab";
 import { summarizePeriodBenefit, SchemeBenefitAnalysis } from "@/components/scheme-calculator/BenefitTracker";
 import { Stat } from "@/components/scheme-calculator/Stat";
+import { SchemeOverview, type NewSchemeInput, type ReceivedInput } from "@/components/scheme-calculator/SchemeOverview";
+import { useMrpPrices } from "@/components/scheme-calculator/useMrpPrices";
+import { lookupMrp } from "@/components/scheme-calculator/mrpLookup";
+import { parseItemName } from "@/components/scheme-calculator/itemNameParser";
+import { refEndMonth } from "@/components/scheme-calculator/schemeAttribution";
 import { SchemeReconciliation } from "@/components/scheme-calculator/SchemeReconciliation";
 import { FY_MONTHS, hasSchemeRule, aggregateRowsByItem, computeAchievementPct, computeFreeReport, currentFy, fmt } from "@/components/scheme-calculator/utils";
-import type { Invoice, Party, Row, SchemeRow, TimelineMode, VendorMonth } from "@/components/scheme-calculator/types";
+import type { BenefitReceipt, Invoice, Party, Period, Row, SchemePeriodRef, SchemeRow, TimelineMode, VendorMonth } from "@/components/scheme-calculator/types";
 
 const emptyItemScheme = () => ({ rules: [{ purchaseItem: "", matchMode: "exact", familyExplicit: false, buyQty: 10, freeQty: 1, freeItem: "" }] });
 
 const AdminSchemeCalculator = () => {
-  const [tab, setTab] = useState<"calc" | "parties" | "schemes">("calc");
+  const [tab, setTab] = useState<"calc" | "setup">("calc");
   const [parties, setParties] = useState<Party[]>([]);
   const [savedSchemes, setSavedSchemes] = useState<SchemeRow[]>([]);
   const [vendorId, setVendorId] = useState<string | null>(null);
@@ -134,6 +139,57 @@ const AdminSchemeCalculator = () => {
     toast({ title: "Scheme month saved" });
   };
 
+  const { prices: mrpPrices } = useMrpPrices(!!vendorId);
+  const savePeriodRecord = async (rec: PeriodBenefitRecord, ref: { fy: number; type: string; key: string }) => {
+    const { data, error } = await (supabase as any).from("scheme_period_rules").upsert({
+      party_id: vendorId, fy_year: ref.fy, period_type: ref.type, period_key: ref.key,
+      scheme_kind: rec.scheme_kind || "bogo", scheme_config: rec.scheme_config || emptyItemScheme(), benefit_receipts: rec.benefit_receipts || [], updated_at: new Date().toISOString(),
+    }, { onConflict: "party_id,fy_year,period_type,period_key" }).select().single();
+    if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); throw error; }
+    updatePeriodRecord(data as PeriodBenefitRecord);
+  };
+  const markReceived = async (ref: SchemePeriodRef, rule: { key: string; label: string; freeItem: string; unit?: "pcs" | "₹" }, input: ReceivedInput) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const cash = rule.unit === "₹";
+    if ((input.kind === "credit_note" || cash) && !(Number(input.amount) > 0)) { toast({ title: "Credit note amount ആവശ്യമാണ്", variant: "destructive" }); return; }
+    if (!cash && !(Number(input.qty) >= 1)) { toast({ title: "Pieces എണ്ണം നൽകുക", variant: "destructive" }); return; }
+    const unitValue = lookupMrp(mrpPrices, parseItemName(rule.freeItem), `${refEndMonth(ref)}-28`)?.mrp;
+    const base = { id: crypto.randomUUID(), date: today, reference: input.reference || `Received ${today}`, scheme_rule_key: rule.key, scheme_period: ref, scheme_label: rule.label, item: rule.freeItem, free_item: rule.freeItem };
+    const receipt: BenefitReceipt = input.kind === "goods" && !cash
+      ? { ...base, kind: "free_item", qty: Number(input.qty), ...(unitValue ? { unit_value: unitValue } : {}) }
+      : { ...base, kind: "credit_note", amount: Number(input.amount), ...(cash ? {} : { replaces_free_qty: Number(input.qty) || 0 }) };
+    if (ref.type === "monthly") {
+      const m = months.find((x) => x.month === Number(ref.key) && x.fy_year === ref.fy);
+      if (!m) return;
+      const next = { ...m, benefit_receipts: [...(m.benefit_receipts || []), receipt] };
+      updateMonth(m.month, { benefit_receipts: next.benefit_receipts });
+      await persistMonth(next);
+      return;
+    }
+    const rec = periodRecords.find((r) => (r.fy_year ?? fy) === ref.fy && r.period_type === ref.type && r.period_key === ref.key);
+    if (!rec) return;
+    await savePeriodRecord({ ...rec, benefit_receipts: [...(rec.benefit_receipts || []), receipt] }, ref);
+    toast({ title: "Received ✓ saved" });
+  };
+  const addScheme = async (v: NewSchemeInput) => {
+    const rule = { purchaseItem: v.buyItem, matchMode: "family", familyExplicit: true, buyQty: v.buyQty, freeQty: v.freeQty, freeItem: v.freeItem };
+    if (v.period === "monthly") {
+      const m = months.find((x) => x.month === Number(v.key));
+      if (!m) return;
+      if (m.scheme_kind !== "bogo" && Object.keys(m.scheme_config || {}).length) { toast({ title: "ഈ മാസത്തിൽ വേറൊരു തരം scheme ഉണ്ട്", description: "പഴയ scheme മാറ്റിയ ശേഷം ചേർക്കുക.", variant: "destructive" }); return; }
+      const rules = (Array.isArray(m.scheme_config?.rules) ? m.scheme_config.rules : []).filter(hasSchemeRule);
+      const next = { ...m, scheme_kind: "bogo" as const, scheme_config: { ...(m.scheme_config || {}), rules: [...rules, rule] } };
+      updateMonth(m.month, { scheme_kind: next.scheme_kind, scheme_config: next.scheme_config });
+      await persistMonth(next);
+      return;
+    }
+    const rec = periodRecords.find((r) => (r.fy_year ?? fy) === fy && r.period_type === v.period && r.period_key === v.key);
+    if (rec && rec.scheme_kind && rec.scheme_kind !== "bogo" && Object.keys(rec.scheme_config || {}).length) { toast({ title: "ഈ കാലയളവിൽ വേറൊരു തരം scheme ഉണ്ട്", variant: "destructive" }); return; }
+    const rules = (Array.isArray(rec?.scheme_config?.rules) ? rec!.scheme_config.rules : []).filter(hasSchemeRule);
+    await savePeriodRecord({ ...(rec || { period_type: v.period, period_key: v.key }), scheme_kind: "bogo", scheme_config: { ...(rec?.scheme_config || {}), rules: [...rules, rule] } } as PeriodBenefitRecord, { fy, type: v.period, key: v.key });
+    toast({ title: "Scheme ചേർത്തു" });
+  };
+
   const ytd = useMemo(() => {
     let totalAmount = 0, totalQty = 0, freeUnits = 0, weightedPct = 0, schemeQty = 0;
     months.forEach((m) => {
@@ -155,9 +211,9 @@ const AdminSchemeCalculator = () => {
   }, [months]);
 
   return <AdminShell><div className="scheme-workspace space-y-6 pb-6">
-    <div><h1 className="font-display text-2xl">Vendor Scheme Dashboard</h1><p className="mt-1 text-sm text-muted-foreground">Vendor → Month → all invoice items → item-based scheme rules → eligible free → received → pending.</p></div>
+    <div><h1 className="font-display text-2xl">Vendor Scheme Dashboard</h1><p className="mt-1 text-sm text-muted-foreground">വാങ്ങിയ bills → company scheme → achieved → received → pending, എല്ലാം ഒരിടത്ത്.</p></div>
     <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-      <TabsList><TabsTrigger value="calc">Vendor Dashboard</TabsTrigger><TabsTrigger value="parties">Vendors ({parties.length})</TabsTrigger><TabsTrigger value="schemes">Scheme Templates ({savedSchemes.length})</TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="calc">Dashboard</TabsTrigger><TabsTrigger value="setup">Setup · Vendors &amp; templates</TabsTrigger></TabsList>
       <TabsContent value="calc" className="space-y-5 pt-4">
         <div className="rounded-2xl border bg-card p-4 shadow-sm"><div className="flex flex-wrap items-end gap-3">
           <div className="relative min-w-[260px] flex-1"><Label className="text-xs">Vendor</Label><Input value={vendor ? `${vendor.name}${vendor.place ? ` — ${vendor.place}` : ""}` : vendorQuery} onChange={(e) => { setVendorQuery(e.target.value); setVendorId(null); }} placeholder="Search vendor…" />{vendorQuery && !vendor && <div className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-popover shadow-lg">{filteredParties.map((p) => <button key={p.id} className="block w-full px-3 py-2 text-left text-sm hover:bg-accent" onClick={() => { setVendorId(p.id); setVendorQuery(""); }}>{p.name}{p.place ? ` — ${p.place}` : ""}</button>)}</div>}</div>
@@ -167,13 +223,13 @@ const AdminSchemeCalculator = () => {
         {!vendor ? <div className="rounded-xl border-2 border-dashed bg-muted/30 p-12 text-center"><TrendingUp className="mx-auto mb-3 h-10 w-10 text-muted-foreground" /><p className="text-sm text-muted-foreground">Pick a vendor to open the scheme dashboard.</p></div> : loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin" /></div> : <>
           {periodLoading&&<p className="text-sm text-muted-foreground">Loading schemes…</p>}
           {periodError&&<p role="alert" className="text-sm text-destructive">Could not load all schemes. Reload before using totals.</p>}
-          <SchemeReconciliation months={allSchemeMonths} records={periodRecords} fy={fy} />
+          {!periodLoading&&!periodError&&<SchemeOverview fy={fy} months={allSchemeMonths} records={periodRecords} onMarkReceived={markReceived} onAddScheme={addScheme} />}
+          <details className="rounded-2xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Detailed check / വിശദമായ പരിശോധന</summary><div className="mt-4"><SchemeReconciliation months={allSchemeMonths} records={periodRecords} fy={fy} /></div></details>
           {mode === "monthly" ? <div className="space-y-4">{months.map((m) => <MonthBlock schemePeriods={periodRecords} schemeMonths={allSchemeMonths} invoiceReceipts={linkedReceipts.filter(r=>r.benefit_month===monthKey(m))} additionalReceipts={periodReceiptsForMonths(periodRecords,fy,[m.month])} key={m.month} vm={m} fy={fy} savedSchemes={savedSchemes} onChange={(patch) => updateMonth(m.month, patch)} onSave={(next) => persistMonth(next || m)} />)}</div> : <AggregatedView schemeMonths={allSchemeMonths} schemePeriods={periodRecords} onPeriodRecordChange={updatePeriodRecord} periodRecords={periodRecords.filter(p=>p.fy_year===fy)} mode={mode} fy={fy} months={months} savedSchemes={savedSchemes} onChangeMonth={updateMonth} onSaveMonth={persistMonth} />}
           {!periodLoading&&!periodError&&<details className="rounded-2xl border bg-card p-4"><summary className="cursor-pointer font-semibold">Reports / റിപ്പോർട്ടുകൾ</summary><div className="mt-4 space-y-4"><SchemePeriodAnalysis months={allSchemeMonths} records={periodRecords} fy={fy} mode={mode}/><InvoiceRewardReport months={allSchemeMonths} records={periodRecords}/><details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm">Received-period totals / ലഭിച്ച കാലയളവ്</summary><SchemeBenefitAnalysis months={months} fy={fy} mode={mode} periodRecords={periodRecords.filter(p=>p.fy_year===fy)}/></details></div></details>}
         </>}
       </TabsContent>
-      <TabsContent value="parties" className="pt-4"><PartiesTab parties={parties} setParties={setParties} /></TabsContent>
-      <TabsContent value="schemes" className="pt-4"><SchemesTab schemes={savedSchemes} setSchemes={setSavedSchemes} onApply={() => setTab("calc")} /></TabsContent>
+      <TabsContent value="setup" className="space-y-6 pt-4"><PartiesTab parties={parties} setParties={setParties} /><SchemesTab schemes={savedSchemes} setSchemes={setSavedSchemes} onApply={() => setTab("calc")} /></TabsContent>
     </Tabs>
 
   </div></AdminShell>;
