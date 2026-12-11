@@ -40,6 +40,8 @@ export type Invoice = {
   document_kind?: "purchase" | "purchase_return";
   /** Footer discount, including the offset for billed reward items. */
   discount_amount?: number;
+  /** Signed round-off printed on the bill (+ rounded up, - rounded down). */
+  round_off?: number;
   id: string;
   label: string;
   invoice_no?: string;

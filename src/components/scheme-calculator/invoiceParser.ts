@@ -153,3 +153,15 @@ export function parseInvoiceFooterDiscount(text: string): number | null {
   const amounts=lines[0].match(/\d[\d,]*(?:\.\d+)?/g);
   return amounts?.length===1 ? Number(amounts[0].replace(/,/g,'')) : null;
 }
+
+/** Signed round-off from a footer line such as "Round Off  -0.45" or "Round off (0.30)". */
+export function parseInvoiceFooterRoundOff(text: string): number | null {
+  const lines = text.split(/\r?\n/).filter(l => /^\s*(?:less\s*:?\s*)?round(?:ed)?[\s-]*off\b/i.test(l));
+  if (lines.length !== 1) return null;
+  const amounts = lines[0].replace(/^\s*(?:less\s*:?\s*)?round(?:ed)?[\s-]*off/i, "").match(/\(?-?\d[\d,]*(?:\.\d+)?\)?/g);
+  if (!amounts || amounts.length !== 1) return null;
+  const raw = amounts[0];
+  const n = Number(raw.replace(/[(),]/g, ""));
+  if (!Number.isFinite(n)) return null;
+  return /^\(.*\)$/.test(raw) ? -Math.abs(n) : n;
+}

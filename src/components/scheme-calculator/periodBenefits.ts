@@ -5,9 +5,10 @@ export function invoiceRows(invoices: Invoice[]): Row[] {
   return invoices.flatMap(invoice => {
     const gross = invoice.rows.reduce((s,r) => s + (Number(r.amountWithTax)||0), 0);
     const rewardGross = invoice.rows.filter(r=>r.reward).reduce((s,r)=>s+(Number(r.amountWithTax)||0),0);
-    const discount = Math.min(gross, Math.max(0, Number(invoice.discount_amount)||0));
+    // Round-off is a signed adjustment of the bill total, so it counts as a negative discount.
+    const discount = Math.min(gross, (Number(invoice.discount_amount)||0) - (Number(invoice.round_off)||0));
     // Offset billed reward lines first; any remaining footer discount reduces paid items.
-    const rewardDiscount = Math.min(discount,rewardGross);
+    const rewardDiscount = Math.min(Math.max(discount,0),rewardGross);
     return invoice.rows.map(row => {
       const cost = Number(row.amountWithTax)||0;
       const allocated = row.reward ? (rewardGross ? rewardDiscount*cost/rewardGross : 0)

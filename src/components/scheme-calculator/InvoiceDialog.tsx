@@ -17,7 +17,8 @@ import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Stat } from "./Stat";
 import { fmt } from "./utils";
-import { parseInvoiceText, parseInvoiceFooterDiscount } from "./invoiceParser";
+import { parseInvoiceText, parseInvoiceFooterDiscount, parseInvoiceFooterRoundOff } from "./invoiceParser";
+import { parseItemName, describeItem } from "./itemNameParser";
 import type { BenefitReceipt, Invoice, Row, VendorMonth } from "./types";
 
 type VendorItemMrp = { id: string; item_name: string; mrp: number };
@@ -41,12 +42,14 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
   const [date, setDate] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [paste, setPaste] = useState("");
+  const [roundOff, setRoundOff] = useState(0);
   const [vendorItems, setVendorItems] = useState<VendorItemMrp[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!invoice) return;
     setFooterDiscount(Number(invoice.discount_amount)||0);
+    setRoundOff(Number(invoice.round_off)||0);
     setCredits(invoice.benefit_receipts||[]);
     setLabel(invoice.label || "");
     setInvoiceNo(invoice.invoice_no || "");
@@ -73,8 +76,8 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
   const masterMap = useMemo(() => new Map(vendorItems.map((x) => [norm(x.item_name), x])), [vendorItems]);
   const totalQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
   const grossCost = rows.reduce((s, r) => s + (Number(r.amountWithTax) || 0), 0);
-  const totalCost = grossCost-footerDiscount;
-  const valuedRows = invoiceRows([{id:invoice?.id||'preview',label:'Preview',rows,discount_amount:footerDiscount}]);
+  const totalCost = grossCost-footerDiscount+roundOff;
+  const valuedRows = invoiceRows([{id:invoice?.id||'preview',label:'Preview',rows,discount_amount:footerDiscount,round_off:roundOff}]);
   const totalMrpValue = valuedRows.filter(r=>!r.reward).reduce((s, r) => s + (Number(r.mrp) || 0) * (Number(r.qty) || 0), 0);
   const rewardValue=valuedRows.filter(r=>r.reward).reduce((s,r)=>s+r.mrp*r.qty,0);
   const creditBenefit=credits.reduce((s,r)=>s+receiptBenefit(r).net,0);
@@ -104,6 +107,8 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
     const parsed = parseInvoiceText(paste);
     const discount = parseInvoiceFooterDiscount(paste);
     if(parsed.length && discount !== null) setFooterDiscount(mode === "append" ? footerDiscount+discount : discount);
+    const ro = parseInvoiceFooterRoundOff(paste);
+    if(parsed.length && ro !== null) setRoundOff(mode === "append" ? roundOff+ro : ro);
     append(parsed, mode);
   };
 
@@ -202,7 +207,7 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
     if(credits.some(c=>existingReceiptRefs.some(r=>r.id!==c.id && r.kind===c.kind && r.source && c.scheme_period && refId(r.source)===refId(c.scheme_period) && r.reference?.trim().toLowerCase()===c.reference?.trim().toLowerCase() && (r.scheme_rule_key||"")===(c.scheme_rule_key||"")))) return toast({title:"Duplicate benefit reference",description:"This credit/benefit reference is already recorded for the same scheme.",variant:"destructive"});
     if (saving) return;
     setSaving(true);
-    const savedInvoice = { ...invoice, label: label.trim() || invoice.label, invoice_no: invoiceNo.trim(), date, rows, discount_amount:footerDiscount, benefit_receipts:credits };
+    const savedInvoice = { ...invoice, label: label.trim() || invoice.label, invoice_no: invoiceNo.trim(), date, rows, discount_amount:footerDiscount, round_off:roundOff, benefit_receipts:credits };
     try { await onSave(savedInvoice); } catch (e: any) { setSaving(false); toast({title:"Could not save document",description:e?.message,variant:"destructive"}); return; }
     try {
       await saveVendorMrpMaster();
@@ -260,6 +265,7 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
                     const invalid = !String(r.item || "").trim() || Number(r.qty) <= 0;
                     return <TableRow key={r.id} className={invalid ? "bg-destructive/5" : r.reward ? "bg-amber-50/40" : undefined}>
                       <TableCell className="space-y-2"><Input list="scheme-vendor-items" value={r.item} onChange={(e) => updateRow(r.id, { item: e.target.value })} className="h-9" placeholder="Item name" />
+                      {(()=>{const p=parseItemName(r.item);if(!String(r.item||"").trim())return null;return p.product&&!p.issues.length?<p className="text-[11px] text-emerald-700">✓ {describeItem(p)}{p.itemCode?` · code ${p.itemCode}`:""}</p>:<p className="text-[11px] text-destructive">⚠ {p.issues[0]||"Check item name"}{p.product?` (${describeItem(p)})`:""}</p>;})()}
 
                       {r.reward&&<SchemeTargetSelect goodsOnly source={r.reward.scheme_period||monthRef(r.reward.scheme_month||date)} ruleKey={r.reward.scheme_rule_key} months={schemeMonths} periods={schemePeriods} onChange={(scheme_period,scheme_rule_key,scheme_label)=>updateRow(r.id,{reward:{scheme_period,scheme_month:refEndMonth(scheme_period),scheme_rule_key,scheme_label}})}/>}
                       </TableCell>
@@ -276,11 +282,21 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
             </div>
           </div>
 
-          <div className="rounded-xl border p-3 space-y-2">
-            <Label>Invoice footer discount / ബില്ലിന്റെ അടിയിലെ മൊത്തം discount ₹</Label>
-            <Input aria-label="Invoice footer discount" type="number" min={0} max={grossCost} value={footerDiscount||""} onChange={e=>setFooterDiscount(Number(e.target.value))} placeholder="0"/>
+          <div className="rounded-xl border p-3 space-y-3">
+            <div className="text-sm font-medium">Invoice bottom / ബില്ലിന്റെ അടിഭാഗം</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1"><Label>Discount ₹ (ബില്ലിന്റെ അടിയിലെ discount)</Label>
+                <Input aria-label="Invoice footer discount" type="number" min={0} max={grossCost} value={footerDiscount||""} onChange={e=>setFooterDiscount(Number(e.target.value))} placeholder="0"/></div>
+              <div className="space-y-1"><Label>Round off ₹ (+ കൂട്ടി / − കുറച്ചു)</Label>
+                <Input aria-label="Invoice round off" type="number" step="0.01" value={roundOff||""} onChange={e=>setRoundOff(Number(e.target.value)||0)} placeholder="0.00"/></div>
+            </div>
             <p className="text-xs text-muted-foreground">Item amounts-ൽ ഇതിനകം കുറച്ച discount വീണ്ടും ചേർക്കരുത്. Reward items-ന്റെ offset ഉൾപ്പെടെ footer-ലെ discount ഒരിക്കൽ മാത്രം നൽകുക; Additional benefits-ൽ വീണ്ടും ചേർക്കേണ്ടതില്ല. Free item MRP നൽകിയില്ലെങ്കിൽ അതിന്റെ ബിൽ value ആണ് valuation.</p>
-            <p className="text-xs text-muted-foreground">ഈ invoice-ൽ ലഭിച്ച benefit ഇവിടെ കാണാം; പഴയ schemes-ന്റെ benefit ബന്ധപ്പെട്ട period report-ലേക്ക് പോകും.</p><p className="font-semibold text-sm">Items ₹{fmt(grossCost)} − Discount ₹{fmt(footerDiscount)} = Payable ₹{fmt(totalCost)}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {invoice.document_kind!=="purchase_return"&&<Button size="sm" variant="outline" onClick={()=>setRows(cs=>[...cs,{id:crypto.randomUUID(),item:"",qty:1,price:0,amountWithTax:0,mrp:0,reward:{scheme_month:date.slice(0,7)}}])}><Plus className="h-3.5 w-3.5"/> Free mattress / free item</Button>}
+              <span className="text-xs text-muted-foreground">Free pieces ബില്ലിൽ ₹0 അല്ലെങ്കിൽ കൂടെ discount ആയി വന്നാൽ ഇവിടെ ചേർക്കുക.</span>
+            </div>
+            <p className="font-semibold text-sm">Items ₹{fmt(grossCost)} − Discount ₹{fmt(footerDiscount)} {roundOff<0?"−":"+"} Round off ₹{fmt(Math.abs(roundOff))} = Net payable ₹{fmt(totalCost)} <span className="font-normal text-xs text-muted-foreground">(Busy ബില്ലിലെ Net total-മായി ഒത്തുനോക്കുക)</span></p>
+            <p className="text-xs text-muted-foreground">ഈ invoice-ൽ ലഭിച്ച benefit താഴെ കാണാം; പഴയ schemes-ന്റെ benefit ബന്ധപ്പെട്ട period report-ലേക്ക് പോകും.</p>
           </div>
           {invoice.document_kind!=="purchase_return"&&<div className="space-y-3">
             {credits.map(c=><div key={c.id} className="rounded-xl border bg-primary/5 p-3 space-y-2">
