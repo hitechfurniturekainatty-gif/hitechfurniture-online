@@ -133,6 +133,10 @@ const emptyForm: FormState = {
 // Small resized copy of a storage photo so the admin grid doesn't download full HD originals.
 const thumb = (url: string | undefined, width: number) => {
   if (!url) return undefined;
+  // Output Books photos are full-size originals (~1800px); serve a small cached copy instead.
+  if (url.startsWith("https://books.hitechfurniture.online/")) {
+    return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${width}&q=70&output=webp`;
+  }
   if (!url.includes("/storage/v1/object/public/")) return url;
   return url.replace("/object/public/", "/render/image/public/") + (url.includes("?") ? "&" : "?") + `width=${width}&quality=70&resize=contain`;
 };
