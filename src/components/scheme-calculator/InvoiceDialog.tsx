@@ -19,6 +19,8 @@ import { Stat } from "./Stat";
 import { fmt } from "./utils";
 import { parseInvoiceText, parseInvoiceFooterDiscount, parseInvoiceFooterRoundOff } from "./invoiceParser";
 import { parseItemName, describeItem } from "./itemNameParser";
+import { lookupMrp } from "./mrpLookup";
+import { useMrpPrices } from "./useMrpPrices";
 import type { BenefitReceipt, Invoice, Row, VendorMonth } from "./types";
 
 type VendorItemMrp = { id: string; item_name: string; mrp: number };
@@ -43,6 +45,7 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
   const [rows, setRows] = useState<Row[]>([]);
   const [paste, setPaste] = useState("");
   const [roundOff, setRoundOff] = useState(0);
+  const { prices: mrpPrices } = useMrpPrices(open);
   const [vendorItems, setVendorItems] = useState<VendorItemMrp[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -87,9 +90,15 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
 
   if (!invoice) return null;
 
+  const listMrp = (item: string) => lookupMrp(mrpPrices, parseItemName(item), date || new Date().toISOString().slice(0, 10))?.mrp || 0;
   const withMasterMrp = (r: Row): Row => {
     const saved = masterMap.get(norm(r.item));
-    return { ...r, mrp: Number(r.mrp) > 0 ? Number(r.mrp) : (saved?.mrp || 0) };
+    return { ...r, mrp: Number(r.mrp) > 0 ? Number(r.mrp) : (saved?.mrp || listMrp(r.item) || 0) };
+  };
+  const fillMrpFromPriceList = () => {
+    let filled = 0;
+    setRows((cur) => cur.map((r) => { if (Number(r.mrp) > 0) return r; const m = listMrp(r.item); if (m > 0) { filled++; return { ...r, mrp: m }; } return r; }));
+    setTimeout(() => toast({ title: filled ? `MRP filled for ${filled} item(s) from the price list` : "No MRP found in the price list", description: filled ? "Check the green ✓ lines under each item." : "Enter MRP by hand for rows marked ⚠." }), 0);
   };
 
   const append = (extra: Row[], mode: "append" | "replace") => {
@@ -159,7 +168,7 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
       const merged = { ...r, ...patch };
       if (patch.item !== undefined) {
         const saved = masterMap.get(norm(patch.item));
-        if (saved && Number(r.mrp) <= 0) merged.mrp = saved.mrp;
+        if (Number(r.mrp) <= 0) { const m = saved?.mrp || listMrp(String(patch.item)); if (m) merged.mrp = m; }
       }
       if ((patch.qty !== undefined || patch.price !== undefined) && patch.amountWithTax === undefined) {
         merged.amountWithTax = (Number(merged.qty) || 0) * (Number(merged.price) || 0);
@@ -309,7 +318,7 @@ export function InvoiceDialog({ open, invoice, partyId, onClose, onSave, schemeM
             <Button variant="outline" size="sm" onClick={()=>setCredits(cs=>[...cs,{id:crypto.randomUUID(),kind:"credit_note",date,scheme_period:monthRef(date),amount:0}])}><Plus className="h-4 w-4"/>Add credit note with this invoice</Button>
           </div>}
           <div className="grid gap-2 rounded-xl border bg-muted/15 p-3 sm:grid-cols-3 lg:grid-cols-5">
-            <div><Button size="sm" variant="outline" onClick={addBlankRow}><Plus className="h-3.5 w-3.5" /> Add item</Button>{invalidRows.length > 0 && <div className="mt-2 flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3.5 w-3.5" /> {invalidRows.length} row needs checking</div>}</div>
+            <div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={addBlankRow}><Plus className="h-3.5 w-3.5" /> Add item</Button><Button size="sm" variant="outline" onClick={fillMrpFromPriceList}>Fill MRP from price list</Button></div>{invalidRows.length > 0 && <div className="mt-2 flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3.5 w-3.5" /> {invalidRows.length} row needs checking</div>}</div>
 
             <Stat label="Total purchase MRP" value={`₹${fmt(totalMrpValue)}`} />
             <Stat label="Invoice payable" value={`₹${fmt(totalCost)}`} />
