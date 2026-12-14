@@ -268,6 +268,27 @@ export type StructuredCatalogCover = {
   contact_lines: string[]; // e.g. ["+91 …", "hello@…", "Wayanad, Kerala"]
 };
 
+/** Output Books photos (books.hitechfurniture.online) have no CORS, so a browser cannot read them.
+ *  The existing logged-in `image-proxy` function fetches them for us (same one the quotation PDF uses). */
+async function fetchViaStaffProxy(url: string): Promise<Blob | null> {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    if (!token) return null;
+    const r = await fetch("https://ejxautrxbcemrncpzjyg.supabase.co/functions/v1/image-proxy", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!r.ok) return null;
+    const b = await r.blob();
+    return b.size > 0 && b.type.startsWith("image/") ? b : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Pre-fetch a remote image URL and convert it to a data URL so
  * @react-pdf/renderer can embed it reliably (avoids CORS / async hiccups
@@ -281,9 +302,15 @@ async function urlToDataUrl(url: string): Promise<string | null> {
       typeof window !== "undefined" && url.startsWith("/")
         ? new URL(url, window.location.origin).toString()
         : url;
-    const res = await fetch(absoluteUrl, { mode: "cors", credentials: "omit", cache: "force-cache" });
-    if (!res.ok) return null;
-    const blob = await res.blob();
+    let blob: Blob | null = null;
+    try {
+      const res = await fetch(absoluteUrl, { mode: "cors", credentials: "omit", cache: "force-cache" });
+      if (res.ok) blob = await res.blob();
+    } catch {
+      /* Output Books photos send no CORS headers — use the logged-in server-side photo fetch below */
+    }
+    if (!blob) blob = await fetchViaStaffProxy(absoluteUrl);
+    if (!blob) return null;
     if (typeof document === "undefined") {
       return await new Promise<string>((resolve, reject) => {
         const fr = new FileReader();

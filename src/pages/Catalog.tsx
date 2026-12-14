@@ -345,10 +345,10 @@ const Catalog = () => {
               {!isLandingView && !isSubPickerView && (
                 <>
                   <Select value={sort} onValueChange={setSort}><SelectTrigger className="h-11 w-[155px] rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="newest">Newest</SelectItem>{!hidePrices && <SelectItem value="price_asc">Price: low → high</SelectItem>}{!hidePrices && <SelectItem value="price_desc">Price: high → low</SelectItem>}<SelectItem value="name_asc">Name A–Z</SelectItem></SelectContent></Select>
-                  <Button variant="outline" className="h-11 rounded-xl" onClick={() => void downloadPdf("view")} disabled={!!downloadingPdf}>{downloadingPdf === "view" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Catalog PDF</Button>
+                  {isStaff && <Button variant="outline" className="h-11 rounded-xl" onClick={() => void downloadPdf("view")} disabled={!!downloadingPdf}>{downloadingPdf === "view" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Catalog PDF</Button>}
                 </>
               )}
-              {isLandingView && !loading && shownMainCats.length > 0 && !vis.allHidden && (
+              {isStaff && isLandingView && !loading && shownMainCats.length > 0 && !vis.allHidden && (
                 <Button variant="outline" className="h-11 rounded-xl" onClick={() => void downloadPdf("all")} disabled={!!downloadingPdf}>{downloadingPdf === "all" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Full Catalog PDF</Button>
               )}
             </div>
@@ -371,7 +371,7 @@ const Catalog = () => {
                   <div className="aspect-[4/3] overflow-hidden bg-muted/30">{c.image_url ? <img src={c.image_url} alt={c.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-5 transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 to-accent/10"><span className="font-display text-4xl text-primary">{c.name[0]}</span></div>}</div>
                   <div className="flex items-center justify-between gap-3 p-4"><div><p className="font-display text-lg text-foreground">{toTitleCase(c.name)}</p><p className="mt-1 text-xs text-muted-foreground">{vis.mainHidden(c.id) ? "See at our showroom" : `${productCountByCat[c.id] ?? 0} pieces`}</p></div><ArrowRight className="h-4 w-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-primary" /></div>
                 </button>
-                  {!vis.mainHidden(c.id) && (productCountByCat[c.id] ?? 0) > 0 && (
+                  {isStaff && !vis.mainHidden(c.id) && (productCountByCat[c.id] ?? 0) > 0 && (
                     <button type="button" onClick={() => void downloadPdf({ catId: c.id })} disabled={!!downloadingPdf} aria-label={`Download ${toTitleCase(c.name)} catalog PDF`} title="Download PDF" className="absolute right-2 top-2 inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 text-xs font-semibold text-foreground shadow-sm backdrop-blur transition hover:border-primary/40 hover:text-primary disabled:opacity-60">
                       {downloadingPdf === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}PDF
                     </button>
@@ -382,7 +382,7 @@ const Catalog = () => {
           )
         ) : isSubPickerView ? (
           <>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" size="sm" onClick={() => setCat(null)}><ArrowLeft className="mr-1.5 h-4 w-4" /> All categories</Button><div className="flex flex-wrap gap-2">{activeCat && !vis.mainHidden(activeCat.id) && (productCountByCat[activeCat.id] ?? 0) > 0 && <Button variant="outline" size="sm" onClick={() => void downloadPdf({ catId: activeCat.id })} disabled={!!downloadingPdf}>{downloadingPdf === activeCat.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}{toTitleCase(activeCat.name)} PDF</Button>}<Button variant="outline" size="sm" onClick={() => setSub("__all__")}>View all {toTitleCase(activeCat?.name ?? "")}</Button></div></div>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" size="sm" onClick={() => setCat(null)}><ArrowLeft className="mr-1.5 h-4 w-4" /> All categories</Button><div className="flex flex-wrap gap-2">{isStaff && activeCat && !vis.mainHidden(activeCat.id) && (productCountByCat[activeCat.id] ?? 0) > 0 && <Button variant="outline" size="sm" onClick={() => void downloadPdf({ catId: activeCat.id })} disabled={!!downloadingPdf}>{downloadingPdf === activeCat.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}{toTitleCase(activeCat.name)} PDF</Button>}<Button variant="outline" size="sm" onClick={() => setSub("__all__")}>View all {toTitleCase(activeCat?.name ?? "")}</Button></div></div>
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
               <button type="button" onClick={() => { const next = new URLSearchParams(params); next.set("cat", activeCatSlug!); next.set("sub", "__all__"); setParams(next, { replace: true }); }} className="group flex aspect-[4/3] flex-col items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/10 to-accent/10 p-5 text-center transition hover:-translate-y-1 hover:shadow-product"><span className="font-display text-2xl text-primary">All {toTitleCase(activeCat?.name ?? "")}</span><span className="mt-2 text-xs text-muted-foreground">{activeCat && vis.mainHidden(activeCat.id) ? "See at our showroom" : `${productCountByCat[activeCat?.id ?? ""] ?? 0} pieces`}</span></button>
               {subsForActive.map((s) => (
