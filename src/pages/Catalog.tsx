@@ -212,7 +212,10 @@ const Catalog = () => {
         offer_price: p.offer_price ? Number(p.offer_price) : null,
         material: p.material ?? null,
         dimensions: p.dimensions ?? null,
-        cover_image: [...(p.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? null,
+        cover_image: [...(p.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url
+          ?? p.primary_image_url
+          ?? [...(p.product_variants ?? [])].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)).find((v) => v.image_url)?.image_url
+          ?? null,
       });
       const group = (key: string, title: string, ps: Product[]): GroupedPdfGroup => ({ key, title, items: ps.map(toItem) });
 

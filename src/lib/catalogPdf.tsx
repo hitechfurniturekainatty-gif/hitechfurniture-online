@@ -785,12 +785,19 @@ export async function prepareCatalogImages(urls: (string | null | undefined)[]):
   const unique = [...new Set(urls.filter((u): u is string => !!u))];
   const map = new Map<string, string>();
   let failed = 0;
-  for (let i = 0; i < unique.length; i += 6) {
-    await Promise.all(unique.slice(i, i + 6).map(async url => {
-      const data = await urlToDataUrl(url);
-      if (data && data.startsWith("data:image/")) map.set(url, data);
-      else failed++;
-    }));
+  // Same small (640px) copy the website itself shows: far faster than the full-size upload.
+  const small = (u: string) => u.includes("/storage/v1/object/public/")
+    ? u.replace("/object/public/", "/render/image/public/") + (u.includes("?") ? "&" : "?") + "width=640&quality=80&resize=contain"
+    : null;
+  const load = async (url: string) => {
+    const s = small(url);
+    let data = s ? await urlToDataUrl(s) : null;
+    if (!data) data = await urlToDataUrl(url);
+    if (data && data.startsWith("data:image/")) map.set(url, data);
+    else failed++;
+  };
+  for (let i = 0; i < unique.length; i += 12) {
+    await Promise.all(unique.slice(i, i + 12).map(load));
   }
   return { map, failed };
 }
