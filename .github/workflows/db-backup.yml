@@ -2,7 +2,11 @@ name: Nightly database backup
 
 # Every night: full dump of the Supabase database, encrypted, uploaded to the
 # private Hostinger backup folder (separate from the accounting backups).
-# Keeps the newest 14 files. The dump never stays on GitHub: this repo is public,
+# Keeps the newest 14 files. The work itself is in scripts/db-backup.sh.
+# If the upload fails (Hostinger sometimes refuses GitHub for a while), a second job
+# starts on a fresh GitHub machine (usually a different internet address) 10 minutes
+# later and does the whole backup again. The run only counts as failed if both fail.
+# The dump never stays on GitHub: this repo is public,
 # so no artifacts are saved and nothing secret is printed to the log.
 #
 # Repository secrets needed (Settings → Secrets and variables → Actions):
@@ -28,13 +32,22 @@ concurrency:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    # A failure here does not fail the run by itself: the retry job below takes over.
+    continue-on-error: true
+    outputs:
+      done: ${{ steps.run.outputs.done }}
     env:
       # The FTP account u745511118.crmbackup is locked to
       # /home/u745511118/domains/hitechfurniture.online/crm-backups (outside public_html).
       BACKUP_DIR: db
       KEEP: "14"
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/db-backup.sh
+          sparse-checkout-cone-mode: false
+
       - name: Install PostgreSQL 17 client and lftp
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -44,52 +57,53 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17 lftp >/dev/null
           /usr/lib/postgresql/17/bin/pg_dump --version
 
-      - name: Dump and encrypt
+      - name: Dump, encrypt and upload to Hostinger
+        id: run
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: |
-          set -euo pipefail
-          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE; do [ -n "${!v}" ] || { echo "Missing secret $v"; exit 1; }; done
-          umask 077
-          name="hitech-db-$(TZ=Asia/Kolkata date +%Y-%m-%d_%H%M).dump"
-          # Custom format = compressed, restorable table by table. Only our own schemas.
-          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges \
-            --schema=public --schema=auth --schema=storage --schema=private --schema=diary_private --file="$RUNNER_TEMP/$name"
-          size=$(stat -c %s "$RUNNER_TEMP/$name")
-          [ "$size" -gt 100000 ] || { echo "Dump looks too small ($size bytes)"; exit 1; }
-          /usr/lib/postgresql/17/bin/pg_restore --list "$RUNNER_TEMP/$name" >/dev/null
-          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
-            --output "$RUNNER_TEMP/$name.gpg" "$RUNNER_TEMP/$name" 3<<<"$BACKUP_PASSPHRASE"
-          rm -f "$RUNNER_TEMP/$name"
-          echo "FILE=$name.gpg" >> "$GITHUB_ENV"
-          echo "Dump OK: $((size/1024)) KB before encryption"
-
-      - name: Upload to Hostinger and remove old backups
-        env:
           HOST: ${{ secrets.HOSTINGER_HOST }}
           USER: ${{ secrets.HOSTINGER_USER }}
           PASS: ${{ secrets.HOSTINGER_PASSWORD }}
         run: |
-          set -euo pipefail
-          for v in HOST USER PASS; do [ -n "${!v}" ] || { echo "Missing Hostinger secret $v"; exit 1; }; done
-          export LFTP_PASSWORD="$PASS"
-          # Each lftp call is capped at 5 minutes, so a hung connection fails fast and can be retried.
-          lftp_cmd() { timeout 300 lftp -e "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate no; set net:max-retries 2; set net:timeout 30; $1; bye" --env-password -u "$USER" "ftp://$HOST"; }
-          # Hostinger sometimes refuses connections for a while (one night's upload timed out and
-          # the next night was fine), so try the upload up to 4 times, 2 minutes apart.
-          uploaded=0
-          for attempt in 1 2 3 4; do
-            if lftp_cmd "mkdir -pf $BACKUP_DIR; cd $BACKUP_DIR; put $RUNNER_TEMP/$FILE -o $FILE.part; mv $FILE.part $FILE"; then
-              uploaded=1
-              break
-            fi
-            echo "Upload attempt $attempt failed"
-            [ "$attempt" -lt 4 ] && sleep 120
-          done
-          [ "$uploaded" = 1 ] || { echo "Upload to Hostinger failed after 4 attempts"; exit 1; }
-          # Delete everything except the newest $KEEP backups.
-          old=$(lftp_cmd "cls -1 --sort=name $BACKUP_DIR/hitech-db-*.dump.gpg" | sort | head -n -"$KEEP" || true)
-          for f in $old; do lftp_cmd "rm $f"; done
-          echo "Uploaded $FILE; removed $(echo "$old" | grep -c . || true) old file(s)"
-          rm -f "$RUNNER_TEMP/$FILE"
+          bash scripts/db-backup.sh "${ATTEMPTS:-4}"
+          echo "done=true" >> "$GITHUB_OUTPUT"
+
+  retry:
+    needs: backup
+    if: ${{ always() && needs.backup.outputs.done != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BACKUP_DIR: db
+      KEEP: "14"
+      ATTEMPTS: "3"
+    steps:
+      - name: Wait 10 minutes for Hostinger
+        run: sleep 600
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/db-backup.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install PostgreSQL 17 client and lftp
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 lftp >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump, encrypt and upload to Hostinger
+        id: run
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          HOST: ${{ secrets.HOSTINGER_HOST }}
+          USER: ${{ secrets.HOSTINGER_USER }}
+          PASS: ${{ secrets.HOSTINGER_PASSWORD }}
+        run: |
+          bash scripts/db-backup.sh "${ATTEMPTS:-4}"
+          echo "done=true" >> "$GITHUB_OUTPUT"
