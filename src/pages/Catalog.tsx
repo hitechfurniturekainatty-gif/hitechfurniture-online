@@ -21,6 +21,7 @@ import { useHomepageSettings } from "@/hooks/useHomepageSettings";
 import { useAuth } from "@/hooks/useAuth";
 import { usePublicCatalogVisibility } from "@/hooks/usePublicCatalogVisibility";
 import { openEnquiryForm } from "@/lib/enquiryForm";
+import type { CatalogPdfItem, GroupedPdfGroup } from "@/lib/catalogPdf";
 
 type MainCat = { id: string; name: string; slug: string; image_url: string | null };
 type SubCat = { id: string; main_category_id: string; name: string; slug: string; image_url: string | null };
@@ -61,7 +62,7 @@ const Catalog = () => {
   const [material, setMaterial] = useState<string>("__all__");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sort, setSort] = useState<string>("newest");
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState<string | null>(null);
 
   const activeCatSlug = params.get("cat");
   const activeSubSlug = params.get("sub");
@@ -181,32 +182,83 @@ const Catalog = () => {
     return m;
   }, [products]);
 
-  const downloadCatalogPdf = async () => {
-    if (!filtered.length) {
+  /**
+   * One PDF generator for every "download" button on this page.
+   *  - "view": exactly what is on screen now (current category / sub-category / filters)
+   *  - { catId }: the whole category, with a section per sub-category
+   *  - "all": every category in one PDF, one section per category
+   * Uses only `products` (already filtered by the admin Public Visibility rules), so hidden
+   * items never reach a customer's PDF, and prices are left out when "hide prices" is on.
+   */
+  const downloadPdf = async (scope: "view" | "all" | { catId: string }) => {
+    const key = scope === "view" ? "view" : scope === "all" ? "all" : scope.catId;
+    const catObj = typeof scope === "object" ? mainCats.find((c) => c.id === scope.catId) : undefined;
+    const list = scope === "view" ? filtered : scope === "all" ? products : products.filter((p) => p.main_category_id === scope.catId);
+    if (!list.length) {
       toast({ title: "Nothing to download", description: "Adjust filters and try again." });
       return;
     }
-    setDownloadingPdf(true);
+    setDownloadingPdf(key);
     try {
       const { lazyImport } = await import("@/lib/lazyImport");
-      const [{ generateCatalogPdf }, { downloadBlob }] = await Promise.all([
+      const [{ generateGroupedCatalogPdf, prepareCatalogImages }, { downloadBlob }] = await Promise.all([
         lazyImport(() => import("@/lib/catalogPdf")),
         lazyImport(() => import("@/lib/downloadBlob")),
       ]);
-      const items = filtered.map((p) => {
-        const cover = [...(p.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? null;
-        return { product_name: p.product_name, product_code: p.product_code, mrp: Number(p.mrp), offer_price: p.offer_price ? Number(p.offer_price) : null, material: p.material ?? null, dimensions: p.dimensions ?? null, cover_image: cover };
+      const toItem = (p: Product): CatalogPdfItem => ({
+        product_name: p.product_name,
+        product_code: p.product_code,
+        mrp: Number(p.mrp),
+        offer_price: p.offer_price ? Number(p.offer_price) : null,
+        material: p.material ?? null,
+        dimensions: p.dimensions ?? null,
+        cover_image: [...(p.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? null,
       });
-      const activeSub = activeSubSlug && activeSubSlug !== "__all__" ? subsForActive.find((s) => s.slug === activeSubSlug) : undefined;
-      const title = activeSub ? `${toTitleCase(activeSub.name)} Catalog` : activeCat ? `${toTitleCase(activeCat.name)} Catalog` : "Product Catalog";
-      const blob = await generateCatalogPdf(items, title, "Hitech Furniture & Interiors · Wayanad");
-      downloadBlob(blob, `hitech-${[activeCat?.slug, activeSub?.slug].filter(Boolean).join("-") || "catalog"}.pdf`);
-      toast({ title: "Catalog downloaded", description: "Share it on WhatsApp anytime." });
+      const group = (key: string, title: string, ps: Product[]): GroupedPdfGroup => ({ key, title, items: ps.map(toItem) });
+
+      let groups: GroupedPdfGroup[];
+      let title: string;
+      let fileName: string;
+      if (scope === "view") {
+        const sub = activeSubSlug && activeSubSlug !== "__all__" ? subsForActive.find((s) => s.slug === activeSubSlug) : undefined;
+        title = sub ? `${toTitleCase(sub.name)} Catalog` : activeCat ? `${toTitleCase(activeCat.name)} Catalog` : "Product Catalog";
+        groups = [group("all", title, filtered)];
+        fileName = `hitech-${[activeCat?.slug, sub?.slug].filter(Boolean).join("-") || "catalog"}.pdf`;
+      } else if (scope === "all") {
+        title = "Complete Furniture Catalog";
+        groups = shownMainCats
+          .map((c) => group(c.id, toTitleCase(c.name), list.filter((p) => p.main_category_id === c.id)))
+          .filter((g) => g.items.length > 0);
+        fileName = "hitech-complete-catalog.pdf";
+      } else {
+        const c = catObj!;
+        title = `${toTitleCase(c.name)} Catalog`;
+        const subs = subCats.filter((s) => s.main_category_id === c.id);
+        const children = subs
+          .map((s) => group(s.id, toTitleCase(s.name), list.filter((p) => p.sub_category_id === s.id)))
+          .filter((g) => g.items.length > 0);
+        const loose = list.filter((p) => !p.sub_category_id || !subs.some((s) => s.id === p.sub_category_id));
+        if (loose.length) children.push(group("other", children.length ? "Other" : toTitleCase(c.name), loose));
+        groups = children.length > 1
+          ? [{ key: c.id, title: toTitleCase(c.name), items: list.map(toItem), children }]
+          : [group("all", title, list)];
+        fileName = `hitech-${c.slug}-catalog.pdf`;
+      }
+
+      const { map, failed } = await prepareCatalogImages(list.map((p) => toItem(p).cover_image));
+      const stamp = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+      const blob = await generateGroupedCatalogPdf(
+        groups,
+        { title, subtitle: `Hitech Furniture & Interiors · Wayanad · ${stamp}`, filterLines: [], layout: "large", showLocation: false, showStock: false, showPrice: !hidePrices },
+        map,
+      );
+      downloadBlob(blob, fileName);
+      toast({ title: "Catalog downloaded", description: `${list.length} pieces${failed ? ` · ${failed} photo(s) could not load` : ""} · Share it on WhatsApp anytime.` });
     } catch (e) {
       console.error(e);
       toast({ title: "PDF generation failed", description: "Please try again.", variant: "destructive" });
     } finally {
-      setDownloadingPdf(false);
+      setDownloadingPdf(null);
     }
   };
 
@@ -290,8 +342,11 @@ const Catalog = () => {
               {!isLandingView && !isSubPickerView && (
                 <>
                   <Select value={sort} onValueChange={setSort}><SelectTrigger className="h-11 w-[155px] rounded-xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="newest">Newest</SelectItem>{!hidePrices && <SelectItem value="price_asc">Price: low → high</SelectItem>}{!hidePrices && <SelectItem value="price_desc">Price: high → low</SelectItem>}<SelectItem value="name_asc">Name A–Z</SelectItem></SelectContent></Select>
-                  <Button variant="outline" className="h-11 rounded-xl" onClick={downloadCatalogPdf} disabled={downloadingPdf}>{downloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Catalog PDF</Button>
+                  <Button variant="outline" className="h-11 rounded-xl" onClick={() => void downloadPdf("view")} disabled={!!downloadingPdf}>{downloadingPdf === "view" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Catalog PDF</Button>
                 </>
+              )}
+              {isLandingView && !loading && shownMainCats.length > 0 && !vis.allHidden && (
+                <Button variant="outline" className="h-11 rounded-xl" onClick={() => void downloadPdf("all")} disabled={!!downloadingPdf}>{downloadingPdf === "all" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Full Catalog PDF</Button>
               )}
             </div>
           </div>
@@ -308,16 +363,23 @@ const Catalog = () => {
           ) : (
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
               {shownMainCats.map((c) => (
-                <button key={c.id} type="button" onClick={() => setCat(c.slug)} className="group overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-product">
+                <div key={c.id} className="relative">
+                  <button type="button" onClick={() => setCat(c.slug)} className="group overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-product">
                   <div className="aspect-[4/3] overflow-hidden bg-muted/30">{c.image_url ? <img src={c.image_url} alt={c.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-5 transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 to-accent/10"><span className="font-display text-4xl text-primary">{c.name[0]}</span></div>}</div>
                   <div className="flex items-center justify-between gap-3 p-4"><div><p className="font-display text-lg text-foreground">{toTitleCase(c.name)}</p><p className="mt-1 text-xs text-muted-foreground">{vis.mainHidden(c.id) ? "See at our showroom" : `${productCountByCat[c.id] ?? 0} pieces`}</p></div><ArrowRight className="h-4 w-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-primary" /></div>
                 </button>
+                  {!vis.mainHidden(c.id) && (productCountByCat[c.id] ?? 0) > 0 && (
+                    <button type="button" onClick={() => void downloadPdf({ catId: c.id })} disabled={!!downloadingPdf} aria-label={`Download ${toTitleCase(c.name)} catalog PDF`} title="Download PDF" className="absolute right-2 top-2 inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background/95 px-3 text-xs font-semibold text-foreground shadow-sm backdrop-blur transition hover:border-primary/40 hover:text-primary disabled:opacity-60">
+                      {downloadingPdf === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}PDF
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )
         ) : isSubPickerView ? (
           <>
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" size="sm" onClick={() => setCat(null)}><ArrowLeft className="mr-1.5 h-4 w-4" /> All categories</Button><Button variant="outline" size="sm" onClick={() => setSub("__all__")}>View all {toTitleCase(activeCat?.name ?? "")}</Button></div>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><Button variant="ghost" size="sm" onClick={() => setCat(null)}><ArrowLeft className="mr-1.5 h-4 w-4" /> All categories</Button><div className="flex flex-wrap gap-2">{activeCat && !vis.mainHidden(activeCat.id) && (productCountByCat[activeCat.id] ?? 0) > 0 && <Button variant="outline" size="sm" onClick={() => void downloadPdf({ catId: activeCat.id })} disabled={!!downloadingPdf}>{downloadingPdf === activeCat.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}{toTitleCase(activeCat.name)} PDF</Button>}<Button variant="outline" size="sm" onClick={() => setSub("__all__")}>View all {toTitleCase(activeCat?.name ?? "")}</Button></div></div>
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
               <button type="button" onClick={() => { const next = new URLSearchParams(params); next.set("cat", activeCatSlug!); next.set("sub", "__all__"); setParams(next, { replace: true }); }} className="group flex aspect-[4/3] flex-col items-center justify-center rounded-2xl border border-border bg-gradient-to-br from-primary/10 to-accent/10 p-5 text-center transition hover:-translate-y-1 hover:shadow-product"><span className="font-display text-2xl text-primary">All {toTitleCase(activeCat?.name ?? "")}</span><span className="mt-2 text-xs text-muted-foreground">{activeCat && vis.mainHidden(activeCat.id) ? "See at our showroom" : `${productCountByCat[activeCat?.id ?? ""] ?? 0} pieces`}</span></button>
               {subsForActive.map((s) => (

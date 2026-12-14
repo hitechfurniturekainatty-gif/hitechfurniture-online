@@ -612,6 +612,8 @@ export type GroupedPdfOptions = {
   layout: "large" | "compact";
   showLocation: boolean;
   showStock: boolean;
+  /** false = leave prices out (public site when "hide prices" is on). Default true. */
+  showPrice?: boolean;
 };
 
 type GroupedHeading = { text: string; level: 1 | 2; count: number };
@@ -676,10 +678,12 @@ const GroupedCard = ({ p, opts }: { p: CatalogPdfItem; opts: GroupedPdfOptions }
           <View style={cs.details}>
             <Text style={cs.name}>{p.product_name.slice(0, 70)}</Text>
             <Text style={cs.code}>Code · {p.product_code}</Text>
-            <View style={cs.priceRow}>
-              <Text style={cs.price}>{formatINR(onOffer ? p.offer_price : p.mrp)}</Text>
-              {onOffer && <Text style={cs.mrp}>{formatINR(p.mrp)}</Text>}
-            </View>
+            {opts.showPrice !== false && (
+              <View style={cs.priceRow}>
+                <Text style={cs.price}>{formatINR(onOffer ? p.offer_price : p.mrp)}</Text>
+                {onOffer && <Text style={cs.mrp}>{formatINR(p.mrp)}</Text>}
+              </View>
+            )}
             {opts.showStock && stockText && <Text style={cs.meta}>Stock: {stockText}</Text>}
             {p.material && <Text style={cs.meta}>Material: {p.material.slice(0, 40)}</Text>}
             {p.dimensions && <Text style={cs.meta}>Size: {p.dimensions.slice(0, 40)}</Text>}
@@ -697,10 +701,12 @@ const GroupedCard = ({ p, opts }: { p: CatalogPdfItem; opts: GroupedPdfOptions }
         </View>
         <Text style={s.name}>{p.product_name.slice(0, 72)}</Text>
         <Text style={s.code}>Code · {p.product_code}</Text>
-        <View style={s.priceRow}>
-          <Text style={s.price}>{formatINR(onOffer ? p.offer_price : p.mrp)}</Text>
-          {onOffer && <Text style={s.mrp}>{formatINR(p.mrp)}</Text>}
-        </View>
+        {opts.showPrice !== false && (
+          <View style={s.priceRow}>
+            <Text style={s.price}>{formatINR(onOffer ? p.offer_price : p.mrp)}</Text>
+            {onOffer && <Text style={s.mrp}>{formatINR(p.mrp)}</Text>}
+          </View>
+        )}
         {p.material && <Text style={s.meta}>Material: {p.material.slice(0, 46)}</Text>}
         {p.dimensions && <Text style={s.meta}>Size: {p.dimensions.slice(0, 40)}</Text>}
         {opts.showLocation && p.location_label && <Text style={s.meta}>Location: {p.location_label.slice(0, 60)}</Text>}
