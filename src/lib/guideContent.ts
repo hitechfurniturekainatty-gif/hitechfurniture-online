@@ -30,8 +30,8 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.5";
-export const GUIDE_LAST_UPDATED = "2026-11-21";
+export const APP_VERSION = "2.6";
+export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
   appName: "My Hitech",
@@ -362,6 +362,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Assign a salesman and a next call time. A lead not contacted within 4 hours raises a bell alert.",
           "After every call open the lead → tap the result (Call എടുത്തില്ല / Busy / താല്പര്യമുണ്ട് / Showroom visit / Quotation ചോദിച്ചു / വേണ്ട), write what was said and pick the next call date (ഇന്ന് / നാളെ / 3 ദിവസം / 1 ആഴ്ച). Every call is kept in Follow-up history; old notes are never overwritten.",
           "When the next call time arrives the bell shows \"Follow-up due · salesman name\". If it is still not done 24 hours later, admins get \"Follow-up overdue 24h\". Use \"എന്റെ ഇന്നത്തെ follow-ups\" to see only your own due calls.",
+          "Customer asks for models in a budget → Operations → Budget Catalogues. Pick the category, then Share the Premium, Mid range or Budget PDF (5 models each, with price and model code). Ask the customer to reply with the model code and colour they like.",
           "When the customer wants a price → Convert to quotation. Older leads saved as quotations are listed at the bottom of the Leads page (\"പഴയ ലീഡുകൾ\").",
           "Open the quotation → fill items, rates, GST, discount, terms. Set Ready stock / Custom for every item.",
           "Share the live quotation link on WhatsApp. This marks it Quote Sent and schedules a follow-up call 2 days later (10:30 AM).",
@@ -798,6 +799,14 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-6",
+        title: "v2.6 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "New Operations → Budget Catalogues: for any category, the website splits the in-stock products by price into Premium, Mid range and Budget, and picks 5 models in each (different types and prices). Untick or tick models to change the pick. Share or download one range as a one-page PDF for the customer, or all 3 ranges in one PDF. The PDF shows the customer price (offer price or MRP) and model code only, never cost. Products hidden from the public catalog are left out.",
+        ],
+      },
       {
         id: "v2-5",
         title: "v2.5 — 2026-11-25",
