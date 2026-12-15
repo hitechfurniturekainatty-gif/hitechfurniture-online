@@ -59,6 +59,7 @@ import { openWhatsAppApp } from "@/lib/whatsapp";
 import { DownloadShareMenu } from "@/components/admin/DownloadShareMenu";
 import { shareLiveLink } from "@/lib/shareLink";
 import { AttachedNotesButton } from "@/components/admin/AttachedNotesButton";
+import { QuotationJourney } from "@/components/admin/QuotationJourney";
 import { notesWindow } from "@/components/admin/notesWindowStore";
 import { shareFilesNative } from "@/lib/nativeShare";
 import { QuotationStatusHistory } from "@/components/admin/QuotationStatusHistory";
@@ -1749,7 +1750,6 @@ const AdminQuotationEditor = () => {
 
   const formBody = (
       <div className="-mx-2 -my-2 rounded-xl bg-white p-3 text-foreground shadow-card-soft sm:-mx-4 sm:-my-4 sm:p-5">
-      {!po && <QuotationOrigin quotationId={q.id} />}
       <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.055] to-background p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Button variant="outline" size="sm" asChild className="h-10 shrink-0 px-2.5 sm:h-9">
@@ -1815,6 +1815,8 @@ const AdminQuotationEditor = () => {
           )}
         </div>
 
+        {!po && <QuotationJourney q={q as any} />}
+        {!po && <QuotationOrigin quotationId={q.id} />}
         <QuotationFlowLinks quotationId={q.id} />
 
         <div className="hidden flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-background/80 p-2 shadow-sm sm:flex">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { leadCreatorLabel, leadSourceLabel } from "@/lib/leadSource";
+import { InfoGrid, InfoItem } from "@/components/admin/DetailCard";
 
 export function QuotationOrigin({ quotationId }: { quotationId: string }) {
   const [details, setDetails] = useState<{ source: string; creator: string; salesperson: string; quoteCreator: string; leadId?: string; followUp?: string } | null>(null);
@@ -35,13 +36,15 @@ export function QuotationOrigin({ quotationId }: { quotationId: string }) {
     })();
     return () => { active = false; };
   }, [quotationId]);
-  return <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-muted/40 px-3 py-2 text-xs text-muted-foreground" title="Enquiry source & responsibility">
-    {failed ? <span role="alert">Source details could not be loaded. Reload to retry.</span> : !details ? <span>Loading source…</span> : <>
-      <span>Source: <b className="font-medium text-foreground">{details.source}</b></span>
-      <span>Enquiry by: <b className="font-medium text-foreground">{details.creator}</b></span>
-      <span>Salesman: <b className="font-medium text-foreground">{details.salesperson}</b></span>
-      <span>Quote by: <b className="font-medium text-foreground">{details.quoteCreator}</b></span>
-      {details.leadId && <Link className="font-medium text-primary underline" to={`/admin/leads?open=${details.leadId}`}>Open lead →</Link>}
+  return <div className="rounded-xl border border-border/60 bg-background/80 p-3" title="Enquiry source & responsibility">
+    {failed ? <span role="alert" className="text-xs text-muted-foreground">Source details could not be loaded. Reload to retry.</span> : !details ? <span className="text-xs text-muted-foreground">Loading source…</span> : <>
+      <InfoGrid cols={4}>
+        <InfoItem label="Lead source">{details.source}</InfoItem>
+        <InfoItem label="Salesman">{details.salesperson}</InfoItem>
+        <InfoItem label="Enquiry by">{details.creator}</InfoItem>
+        <InfoItem label="Quote by">{details.quoteCreator}</InfoItem>
+      </InfoGrid>
+      {details.leadId && <Link className="mt-2 inline-flex min-h-[32px] items-center text-xs font-semibold text-primary hover:underline" to={`/admin/leads?open=${details.leadId}`}>Lead &amp; follow-up history →</Link>}
     </>}
   </div>;
 }
