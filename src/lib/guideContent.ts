@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.11";
+export const APP_VERSION = "2.12";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -83,6 +83,97 @@ export const CHAPTERS: GuideChapter[] = [
           "Worker — view assigned production jobs, mark progress.",
           "Delivery — daily trips, route navigation, mark delivered.",
           "Customer — public website, catalog, Google review, WhatsApp chat.",
+        ],
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    id: "order-flow-a-to-z",
+    title: "A to Z: from enquiry to delivered",
+    audience: ["everyone"],
+    sections: [
+      {
+        id: "a-to-z-steps",
+        title: "The whole path of one order",
+        audience: ["everyone"],
+        steps: [
+          "Lead comes in. Website enquiry, Instagram or Facebook message (made automatically), walk-in, phone call or WhatsApp (once the number is connected). It gets a code like LD-2026-0005, a salesman and a follow-up time next morning.",
+          "Salesman follows up. Leads → open the lead → note what the customer said and the next follow-up. Send a Budget catalogue (Premium / Mid / Budget) from the lead's button; you press send in WhatsApp.",
+          "Convert to quotation. Lead → Convert to quotation. The quotation opens with the customer's requirement as the first line. Add products from the catalog (real prices come in by themselves), measurements if needed.",
+          "Share the quotation. Preview → share the A4 link. Bank details and terms are on it.",
+          "Advance received. Quotation → record the advance and Confirm order. Every item now shows on the Order Board as ordered: shop stock or custom.",
+          "Buy what is missing. Supplier Orders → Not ordered yet shows custom pieces and Stock to buy. Press Ordered from… and pick the creditor. By creditor tab shows who has what and who to call today.",
+          "Item arrives. Supplier Orders → mark Arrived. The quotation shows which items are ready. When everything is ready, set the delivery date.",
+          "Morning loading. Delivery → Loading sheet for the day: photos, items, quantity, phone, route and balance to collect. Print or save PDF. Accounts see all money details; the delivery team sees only the balance.",
+          "Deliver and collect. Delivery team → My Trips → tick each item delivered and enter cash collected. When every item is ticked, the order moves to Completed on the Order Board by itself.",
+          "Balance and review. Any unpaid balance shows in Overview → Payment follow-up. Customer Feedback → Ask for a review lists delivered orders; WhatsApp opens with the message and you press send.",
+        ],
+        tip: "Nothing is sent to a customer automatically. Every WhatsApp opens on your phone with the message ready, and you press send.",
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    id: "your-day",
+    title: "Your day: quick start by role",
+    audience: ["everyone"],
+    sections: [
+      {
+        id: "day-admin",
+        title: "Admin",
+        audience: ["admin"],
+        steps: [
+          "Overview: check today's numbers, overdue follow-ups and payment follow-ups.",
+          "Order Board: To deliver (dates passed in red), To follow up, Completed. Filter by salesman.",
+          "Supplier Orders → By creditor: who to call today.",
+          "Backlog & Receivables (PIN): old balances, sheet upload, customer replies.",
+          "Reports and Staff Monitor at the end of the day.",
+        ],
+      },
+      {
+        id: "day-sales-office",
+        title: "Salesman / office / billing",
+        audience: ["office"],
+        steps: [
+          "Leads → My today's follow-ups. Call each, write what they said and the next date.",
+          "New walk-in or phone call: + Walk-in or + Phone call on Leads.",
+          "Send Budget catalogue or quotation link from the lead or quotation.",
+          "Advance received: open the quotation, record it and Confirm order.",
+          "Supplier Orders → Not ordered yet: order custom pieces and stock to buy.",
+          "Billing: Quotation → Billing when the order is ready to deliver.",
+        ],
+      },
+      {
+        id: "day-warehouse",
+        title: "Warehouse / worker",
+        audience: ["worker"],
+        steps: [
+          "My Work: jobs given to you, with no prices.",
+          "Warehouse: items arrived, items to keep ready for delivery.",
+          "Staff Catalog: drag items into walking order or move them to another floor or section.",
+        ],
+      },
+      {
+        id: "day-delivery",
+        title: "Delivery team",
+        audience: ["delivery"],
+        steps: [
+          "Morning: Delivery → Loading sheet. Load by photo and quantity; route order is on the sheet.",
+          "My Trips: open the trip, call the customer before reaching.",
+          "At the customer: tick each item delivered and enter the cash collected.",
+          "Back at the shop: hand over cash; it shows in Delivery Collections.",
+        ],
+      },
+      {
+        id: "day-measurement",
+        title: "Measurement",
+        audience: ["measurement"],
+        steps: [
+          "Measurement Tasks: today's visits with address and phone.",
+          "At the site: enter sizes and photos, then Submit. The quotation moves on by itself.",
         ],
       },
     ],
@@ -714,6 +805,20 @@ export const CHAPTERS: GuideChapter[] = [
         ],
         tip: "Only Admin users can see or upload receivables.",
       },
+      {
+        id: "receivables-upload-whatsapp",
+        title: "Old balances: sheet upload, WhatsApp message, customer reply",
+        audience: ["admin"],
+        steps: [
+          "Backlog & Receivables → Follow-up list → Upload sheet. Choose an Excel or CSV file, or paste rows. Each row like: 26ZC1234 Rajesh Kumar Kalpetta 9876543210 and the balance.",
+          "The bill number starts with 26ZC. The mobile is the last 10 digits. The last word before the number is the place.",
+          "Check the preview. Bills already in the list are struck out and skipped, so nothing is added twice and no old data is changed. Press Add.",
+          "Each row has a green WhatsApp button. Pick മലയാളം or English, check the message (balance, HDFC bank details, Google Pay 9895134482 Abdul Raheem, and our numbers for any doubt) and press Open WhatsApp. You press send.",
+          "When the customer answers, press Customer reply. Tap Today, Tomorrow, 3 days or 1 week (or pick a date) and write what they said. Save reply.",
+          "The list sorts by promised date: due today and overdue come first in red. They also show on the Overview payment follow-up.",
+        ],
+        tip: "Nothing goes to the customer by itself. The message opens in WhatsApp and staff press send.",
+      },
     ],
   },
 
@@ -844,6 +949,17 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-12",
+        title: "v2.12 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "New guide chapters: A to Z from enquiry to delivered, and Your day for each role.",
+          "Receivables: Upload sheet (Excel, CSV or paste) for old customers with no quotation, a WhatsApp button with a polite മലയാളം or English balance message, and Customer reply with quick promised dates.",
+          "Orders delivered from My Trips now move to Completed on the Order Board by themselves.",
+          "Instagram and Facebook messages now make a lead once per customer, with no duplicates.",
+        ],
+      },
       {
         id: "v2-11",
         title: "v2.11 — 2026-12-15",
