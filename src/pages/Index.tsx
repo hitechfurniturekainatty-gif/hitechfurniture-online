@@ -29,6 +29,7 @@ import {
   presetClasses,
 } from "@/lib/homepage";
 import { cn } from "@/lib/utils";
+import { productImgProps } from "@/lib/productImage";
 
 const SiteFooter = lazy(() =>
   import("@/components/SiteFooter").then((m) => ({ default: m.SiteFooter })),
@@ -188,7 +189,7 @@ const Index = () => {
                     <div className="relative aspect-[1/0.88] overflow-hidden bg-muted/40">
                       {c.image_url ? (
                         <img
-                          src={c.image_url.includes("/storage/v1/object/public/") ? c.image_url.replace("/object/public/", "/render/image/public/") + (c.image_url.includes("?") ? "&" : "?") + "width=360&quality=76&resize=contain" : c.image_url}
+                          {...productImgProps(c.image_url, { widths: [240, 360, 540], sizes: "(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 17vw", fallbackWidth: 360, quality: 78 })}
                           alt={c.name} loading="lazy" decoding="async" width={360} height={320}
                           className="h-full w-full object-contain p-4 transition duration-500 group-hover:scale-105"
                         />

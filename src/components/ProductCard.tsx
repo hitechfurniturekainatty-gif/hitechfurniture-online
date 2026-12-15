@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { toTitleCase } from "@/lib/textCase";
 import { ArrowUpRight, ClipboardList } from "lucide-react";
 import { openEnquiryForm } from "@/lib/enquiryForm";
+import { productImgProps, CARD_WIDTHS, CARD_SIZES } from "@/lib/productImage";
 
 export type ProductVariantData = {
   id: string;
@@ -46,16 +47,11 @@ const ProductCardInner = ({ product, hidePrice = false, linkPrefix = "product" }
     [product.product_images, product.primary_image_url],
   );
 
-  const cover = useMemo(() => {
-    const raw = activeVariant?.image_url || baseCover;
-    if (!raw) return undefined;
-    if (raw.includes("/storage/v1/object/public/")) {
-      return raw.replace("/object/public/", "/render/image/public/")
-        + (raw.includes("?") ? "&" : "?")
-        + "width=640&quality=80&resize=contain";
-    }
-    return raw;
-  }, [activeVariant, baseCover]);
+  const cover = activeVariant?.image_url || baseCover || undefined;
+  const coverProps = useMemo(
+    () => productImgProps(cover, { widths: CARD_WIDTHS, sizes: CARD_SIZES, fallbackWidth: 640 }),
+    [cover],
+  );
 
   const onOffer = !!product.offer_price && product.offer_price < product.mrp;
   const totalStock = variants.length > 0
@@ -85,7 +81,8 @@ const ProductCardInner = ({ product, hidePrice = false, linkPrefix = "product" }
       <div className="relative aspect-[4/5] overflow-hidden bg-gradient-to-b from-muted/25 to-background">
         {cover ? (
           <img
-            src={cover}
+            key={cover}
+            {...coverProps}
             alt={product.product_name}
             loading="lazy"
             decoding="async"

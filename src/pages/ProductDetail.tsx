@@ -16,6 +16,7 @@ import { useHomepageSettings } from "@/hooks/useHomepageSettings";
 import { Seo } from "@/components/Seo";
 import { usePublicCatalogVisibility } from "@/hooks/usePublicCatalogVisibility";
 import { PublicCatalogHiddenNotice } from "@/components/PublicCatalogHiddenNotice";
+import { productImgProps, DETAIL_WIDTHS, DETAIL_SIZES } from "@/lib/productImage";
 
 type Product = {
   id: string;
@@ -178,7 +179,7 @@ const ProductDetail = () => {
                     {images.map((img, i) => (
                       <div key={i} className="min-w-0 flex-[0_0_100%]">
                         <div className="aspect-square bg-muted/20 p-4 sm:p-7">
-                          <img src={img.image_url} alt={`${product.product_name} — view ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} {...({ fetchpriority: i === 0 ? "high" : "low" } as Record<string, string>)} decoding="async" className="h-full w-full object-contain object-center" />
+                          <img {...productImgProps(img.image_url, { widths: DETAIL_WIDTHS, sizes: DETAIL_SIZES, fallbackWidth: 1280 })} alt={`${product.product_name} — view ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} {...({ fetchpriority: i === 0 ? "high" : "low" } as Record<string, string>)} decoding="async" className="h-full w-full object-contain object-center" />
                         </div>
                       </div>
                     ))}
@@ -198,7 +199,7 @@ const ProductDetail = () => {
             {images.length > 1 && (
               <div className="mt-4 grid grid-cols-5 gap-2 sm:gap-3">
                 {images.slice(0, 10).map((img, i) => (
-                  <button key={i} onClick={() => scrollTo(i)} className={`aspect-square overflow-hidden rounded-xl bg-muted/20 p-1 transition ${activeImg === i ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "border border-border hover:border-primary/40"}`} aria-label={`Show image ${i + 1}`}><img src={img.image_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /></button>
+                  <button key={i} onClick={() => scrollTo(i)} className={`aspect-square overflow-hidden rounded-xl bg-muted/20 p-1 transition ${activeImg === i ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "border border-border hover:border-primary/40"}`} aria-label={`Show image ${i + 1}`}><img {...productImgProps(img.image_url, { widths: [160, 320], sizes: "80px", fallbackWidth: 160 })} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /></button>
                 ))}
               </div>
             )}
