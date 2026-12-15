@@ -103,24 +103,11 @@ Deno.serve(async (req) => {
       return Response.json({ ok: true, leads: data });
     }
     else if (body.action === "dm_lead") {
+      // One shared database function makes or updates the lead (no duplicates, safe to call twice).
       const src = body.source === "facebook" ? "facebook" : "instagram";
-      const sid = String(body.sender_id || "").trim(); const text = String(body.text || "").trim().slice(0, 1000);
-      if (!sid || !text) return Response.json({ ok: true, skipped: true });
-      const since = new Date(Date.now() - 7 * 864e5).toISOString();
-      const { data: ex } = await sb.from("sales_leads").select("id,requirement").eq("social_sender_id", sid).is("deleted_at", null).gt("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (ex) {
-        await sb.from("sales_leads").update({ requirement: ((ex.requirement || "") + "\n" + text).slice(-2000) }).eq("id", ex.id);
-        out = { appended: ex.id };
-      } else {
-        const yr = new Date().getFullYear();
-        const { data: last } = await sb.from("sales_leads").select("lead_code").like("lead_code", `LD-${yr}-%`).order("lead_code", { ascending: false }).limit(1).maybeSingle();
-        const n = last ? parseInt(String(last.lead_code).split("-")[2]) + 1 : 1;
-        const code = `LD-${yr}-${String(n).padStart(4, "0")}`;
-        const name = (body.name || (src === "instagram" ? "Instagram" : "Facebook") + " user " + sid.slice(-4)).slice(0, 100);
-        const { error } = await sb.from("sales_leads").insert({ lead_code: code, customer_name: name, requirement: text, source: src, status: "pending", social_sender_id: sid, follow_up_notes: `Auto-created from ${src} DM (sender ${sid})` });
-        if (error) throw error;
-        out = { created: code };
-      }
+      const { data, error } = await sb.rpc("dm_upsert_lead", { p_channel: src, p_sender: String(body.sender_id || ""), p_text: String(body.text || ""), p_name: body.name ?? null });
+      if (error) throw error;
+      out = { lead: data };
     }
     else return new Response("bad action", { status: 400 });
     await log(body.action, body.item?.code || (body.items || []).map((x: any) => x.code).join(","), true, JSON.stringify(out));
