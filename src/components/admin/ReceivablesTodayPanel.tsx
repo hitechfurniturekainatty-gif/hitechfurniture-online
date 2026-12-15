@@ -10,7 +10,7 @@ const db=supabase as any;
 type Row={id:string;customer_name:string|null;phone:string|null;place:string|null;pending_amount:number;next_follow_up_at:string|null;source:string|null};
 const key=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const money=(n:number)=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n||0);
-const target=(r:Row)=>r.source==="quotation"?"/admin/backlog#order-receivables":"/admin/backlog#manual-receivables";
+const target=(r:Row)=>r.source==="quotation"?"/admin/backlog#order-receivables":`/admin/receivables?receivable=${r.id}`;
 
 export function ReceivablesTodayPanel(){
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true);
