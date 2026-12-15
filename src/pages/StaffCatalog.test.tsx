@@ -27,7 +27,8 @@ it("opens directly for staff, shows MRP and never asks for a second PIN or suppl
   show();
   expect(await screen.findByRole("button",{name:"Open Sofa"})).toBeInTheDocument();
   expect(screen.queryByPlaceholderText("Catalog PIN")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button",{name:"Arrange Display"})).not.toBeInTheDocument();
+  // Since v2.11 office staff arrange the walking order too (owner asked on 2026-12-15); Stock In / Out stays admin-only.
+  expect(screen.getByRole("button",{name:"Arrange Display"})).toBeInTheDocument();
   expect(mocks.select.mock.calls.every(([fields])=>!fields.includes("cost_price"))).toBe(true);
   fireEvent.click(screen.getByRole("button",{name:"Open Sofa"}));
   expect(await screen.findByRole("button",{name:"Next"})).toBeDisabled();

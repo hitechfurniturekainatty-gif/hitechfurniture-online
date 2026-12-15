@@ -23,11 +23,13 @@ type Quote = {
   created_by: string | null; salesperson_name: string | null; expected_delivery_date: string | null;
   total: number | null; advance_amount: number | null; status: string | null; commercial_status: string | null; pipeline_stage: number | null;
 };
+type Kind = "deliver" | "follow" | "done";
 type Row = {
-  q: Quote; salesman: string; isOrder: boolean; balance: number; bucket: ReturnType<typeof deliveryBucket>;
+  q: Quote & { delivered_at?: string | null }; salesman: string; isOrder: boolean; kind: Kind; balance: number; bucket: ReturnType<typeof deliveryBucket>;
   items: { item: BoardItem; state: ItemState; supplier?: string; expected_on?: string; lateDays?: number }[];
 };
-type Show = "all" | "orders" | "quotes";
+type Show = Kind;
+const READY: ItemState[] = ["in_stock", "arrived", "made", "delivered"];
 
 const CLOSED = ["cancelled", "lost", "rejected", "delivered", "completed", "closed"];
 const confirmed = (q: Quote) => ["finalized", "delivered", "completed"].includes(q.status ?? "")
@@ -70,7 +72,7 @@ export default function AdminOrderBoard() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Show>("deliver");
   const [who, setWho] = useState<string>("all");
 
   const load = async () => {
@@ -84,7 +86,14 @@ export default function AdminOrderBoard() {
         .order("expected_delivery_date", { ascending: true, nullsFirst: false })
         .limit(500);
       if (qRes.error) throw qRes.error;
-      const quotes = (qRes.data ?? []) as Quote[];
+      // Completed: delivered or closed orders from the last 60 days, newest first.
+      const doneRes = await db.from("quotations")
+        .select("id, quotation_id, party_name, party_place, party_phone, created_by, salesperson_name, expected_delivery_date, total, advance_amount, status, commercial_status, pipeline_stage, delivered_at")
+        .is("deleted_at", null).not("delivered_at", "is", null).gte("delivered_at", new Date(Date.now() - 60 * 86_400_000).toISOString())
+        .order("delivered_at", { ascending: false }).limit(200);
+      if (doneRes.error) throw doneRes.error;
+      const doneIds = new Set(((doneRes.data ?? []) as Quote[]).map((q) => q.id));
+      const quotes = [...(qRes.data ?? []) as Quote[], ...((doneRes.data ?? []) as Quote[])].filter((q, i, a) => a.findIndex((x) => x.id === q.id) === i);
       const ids = quotes.map((q) => q.id);
       const people = [...new Set(quotes.map((q) => q.created_by).filter(Boolean))] as string[];
       const none = Promise.resolve({ data: [], error: null });
@@ -111,7 +120,8 @@ export default function AdminOrderBoard() {
         const items = (itemsBy.get(q.id) ?? []).map((item) => ({ item, ...itemState(item, qOrders, qJobs, today) }));
         const balance = ledger.has(q.id) ? ledger.get(q.id)! : Math.max(Number(q.total ?? 0) - Number(q.advance_amount ?? 0), 0);
         const salesman = q.salesperson_name?.trim() || (q.created_by ? names.get(q.created_by) : null) || "Not assigned";
-        return { q, salesman, isOrder, balance, bucket: deliveryBucket(q.expected_delivery_date, today), items };
+        const kind: Kind = doneIds.has(q.id) ? "done" : isOrder ? "deliver" : "follow";
+        return { q, salesman, isOrder, kind, balance, bucket: deliveryBucket(q.expected_delivery_date, today), items };
       }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the board.");
@@ -124,18 +134,23 @@ export default function AdminOrderBoard() {
 
   const salesmen = useMemo(() => [...new Set(rows.map((r) => r.salesman))].sort(), [rows]);
   const visible = useMemo(() => rows.filter((r) =>
-    (show === "all" || (show === "orders" ? r.isOrder : !r.isOrder)) && (who === "all" || r.salesman === who)), [rows, show, who]);
+    r.kind === show && (who === "all" || r.salesman === who)), [rows, show, who]);
 
   const stats = useMemo(() => {
-    const orders = visible.filter((r) => r.isOrder);
+    const orders = rows.filter((r) => r.kind === "deliver" && (who === "all" || r.salesman === who));
     return {
       passed: orders.filter((r) => r.bucket === "passed").length,
       week: orders.filter((r) => r.bucket === "today" || r.bucket === "week").length,
-      waiting: visible.reduce((n, r) => n + r.items.filter((i) => isWaiting(i.state)).length, 0),
-      late: visible.reduce((n, r) => n + r.items.filter((i) => i.state === "creditor_late").length, 0),
+      waiting: orders.reduce((n, r) => n + r.items.filter((i) => isWaiting(i.state)).length, 0),
+      late: orders.reduce((n, r) => n + r.items.filter((i) => i.state === "creditor_late").length, 0),
       balance: orders.reduce((n, r) => n + r.balance, 0),
     };
-  }, [visible]);
+  }, [rows, who]);
+
+  const counts = useMemo(() => {
+    const mine = rows.filter((r) => who === "all" || r.salesman === who);
+    return { deliver: mine.filter((r) => r.kind === "deliver").length, follow: mine.filter((r) => r.kind === "follow").length, done: mine.filter((r) => r.kind === "done").length };
+  }, [rows, who]);
 
   const groups = useMemo(() => {
     const rank = { passed: 0, today: 1, week: 2, later: 3, none: 4 } as const;
@@ -175,7 +190,7 @@ export default function AdminOrderBoard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {chip("all", "All")}{chip("orders", "Orders")}{chip("quotes", "Quotes, no advance yet")}
+          {chip("deliver", `To deliver (${counts.deliver})`)}{chip("follow", `To follow up (${counts.follow})`)}{chip("done", `Completed (${counts.done})`)}
           <select aria-label="Salesman" className="ml-auto h-8 rounded-md border bg-background px-2 text-sm" value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="all">All salesmen</option>
             {salesmen.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -184,7 +199,9 @@ export default function AdminOrderBoard() {
 
         {error && <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         {loading && rows.length === 0 && <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}
-        {!loading && !error && groups.length === 0 && <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">Open order ഒന്നുമില്ല.</p>}
+        {!loading && !error && groups.length === 0 && <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+          {show === "deliver" ? "Deliver ചെയ്യാനുള്ള order ഒന്നുമില്ല. Advance കിട്ടി confirm ആയ quotation ഇവിടെ വരും." : show === "follow" ? "Follow up ചെയ്യാനുള്ള quotation ഒന്നുമില്ല." : "കഴിഞ്ഞ 60 ദിവസത്തിൽ deliver ചെയ്തത് ഒന്നുമില്ല."}
+        </p>}
 
         {groups.map(({ name, list }) => {
           const owed = list.filter((r) => r.isOrder).reduce((n, r) => n + r.balance, 0);
@@ -193,17 +210,25 @@ export default function AdminOrderBoard() {
             <section key={name} className="space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b pb-1">
                 <h2 className="text-lg font-semibold">{name}</h2>
-                <span className="text-sm text-muted-foreground">{list.length} open · {waiting} item{waiting === 1 ? "" : "s"} to come · {formatINR(owed)} to collect</span>
+                <span className="text-sm text-muted-foreground">{list.length} {show === "done" ? "done" : "open"} · {waiting} item{waiting === 1 ? "" : "s"} to come · {formatINR(owed)} to collect</span>
               </div>
               {list.map((r) => (
                 <div key={r.q.id} className="rounded-xl border bg-card p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link to={`/admin/quotations/${r.q.id}`} className="font-medium text-primary hover:underline">{r.q.party_name ?? "Customer"}</Link>
                     <span className="text-sm text-muted-foreground">{[r.q.quotation_id, r.q.party_place].filter(Boolean).join(" · ")}</span>
-                    {!r.isOrder && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">Quote</span>}
+                    
                     <span className="ml-auto flex flex-wrap items-center gap-2">
-                      <DateTag bucket={r.bucket} date={r.q.expected_delivery_date} />
-                      {r.isOrder
+                      {r.kind === "done"
+                        ? <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Delivered {fmt(r.q.delivered_at ?? null)}</span>
+                        : <DateTag bucket={r.bucket} date={r.q.expected_delivery_date} />}
+                      {r.kind === "deliver" && r.items.length > 0 && (() => {
+                        const ready = r.items.filter((i) => READY.includes(i.state)).length;
+                        return ready === r.items.length
+                          ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">All items ready</span>
+                          : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{ready} of {r.items.length} ready</span>;
+                      })()}
+                      {r.kind === "done" ? null : r.isOrder
                         ? <span className={`text-sm font-semibold tabular-nums ${r.balance > 0 ? "" : "text-emerald-700"}`}>{r.balance > 0 ? `Balance ${formatINR(r.balance)}` : "Fully paid"}</span>
                         : <span className="text-sm tabular-nums text-muted-foreground">Quote {formatINR(Number(r.q.total ?? 0))}</span>}
                     </span>

@@ -18,7 +18,7 @@ import { FloorReorderDialog } from "@/components/admin/FloorReorderDialog";
 import { floorEntries, sortFloorEntries, locationLabel, partLabel, type FloorProduct, type FloorEntry, type FloorLocation } from "@/lib/staffFloorCatalog";
 import { SnapSearchDialog } from "@/components/staff/SnapSearchDialog";
 import { CatalogPdfExportDialog } from "@/components/staff/CatalogPdfExportDialog";
-import { Camera, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUpDown, ChevronLeft, ChevronRight, Grid2X2, List, FileDown, Loader2, MapPin, Package, RefreshCw, Search } from "lucide-react";
+import { Camera, Plus, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUpDown, ChevronLeft, ChevronRight, Grid2X2, List, FileDown, Loader2, MapPin, Package, RefreshCw, Search } from "lucide-react";
 
 const db = supabase as any;
 const PRODUCT_FIELDS = "id,product_name,product_code,description,mrp,material,dimensions,primary_image_url,stock_quantity,stock_status,location_id,floor_display_order,main_category_id,sub_category_id,review_status,product_images(image_url,display_order),product_variants(id,color_name,color_hex,image_url,stock_quantity,location_id,floor_display_order,product_variant_stock(id,location_id,quantity,floor_display_order))";
@@ -26,6 +26,7 @@ const BUNDLE_FIELDS = "id,name,bundle_code,description,mrp,material,dimensions,m
 type Category = { id: string; name: string };
 type SubCategory = { id: string; name: string; main_category_id: string };
 const ALL = "__all";
+const NOT_PLACED = "__none";
 const snapshot = (e: FloorEntry) => ({ id: e.refId, kind: e.kind, location_id: e.location_id, floor_display_order: e.floor_display_order });
 async function allPages(query: (start: number, end: number) => PromiseLike<{data: unknown[] | null; error: any}>) {
   const rows: any[] = [];
@@ -68,6 +69,7 @@ export default function StaffCatalog() {
   const [selecting,setSelecting] = useState(false);
   const [stockEntry,setStockEntry] = useState<FloorEntry | null>(null);
   const [loadedAt,setLoadedAt] = useState<Date | null>(null);
+  const [newSectionOpen,setNewSectionOpen] = useState(false);
   const revision = useRef(0);
   const lastLoadAt=useRef(0);
   const busy = useRef(false);
@@ -113,13 +115,17 @@ export default function StaffCatalog() {
     document.addEventListener("visibilitychange",refresh);
     return ()=>{revision.current++;busy.current=false;window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
   },[load]);
+  // Office staff and warehouse arrange and move items (stock in / out stays with admin).
+  const canArrange = isOfficeStaff || isWarehouse;
+  const unplaced = useMemo(()=>products.length?floorEntries(products).filter(e=>!e.location_id).length:0,[products]);
   const buildings = useMemo(()=>[...new Set(locations.map(l=>l.building))],[locations]);
-  const floors = useMemo(()=>[...new Set(locations.filter(l=>building===ALL||l.building===building).map(l=>l.floor))],[locations,building]);
+  const floors = useMemo(()=>building===NOT_PLACED?[]:[...new Set(locations.filter(l=>building===ALL||l.building===building).map(l=>l.floor))],[locations,building]);
   const availableSubs = useMemo(()=>subCategories.filter(c=>category===ALL||c.main_category_id===category),[subCategories,category]);
-  const sections = useMemo(()=>locations.filter(l=>(building===ALL||l.building===building)&&(floor===ALL||l.floor===floor)),[locations,building,floor]);
+  const sections = useMemo(()=>building===NOT_PLACED?[]:locations.filter(l=>(building===ALL||l.building===building)&&(floor===ALL||l.floor===floor)),[locations,building,floor]);
   const entries = useMemo(()=>sortFloorEntries(floorEntries(products),locations),[products,locations]);
   const inScope = useCallback((e:FloorEntry)=>{
     if(section!==ALL) return e.location_id===section;
+    if(building===NOT_PLACED) return !e.location_id;
     const loc=locations.find(l=>l.id===e.location_id);
     return (building===ALL||loc?.building===building)&&(floor===ALL||loc?.floor===floor);
   },[locations,building,floor,section]);
@@ -137,6 +143,7 @@ export default function StaffCatalog() {
     return reverse ? rows.reverse() : rows;
   },[entries,inScope,category,subCategory,stockView,search,reverse]);
   const scopeLabel = section!==ALL ? locationLabel(locations.find(l=>l.id===section))
+    : building===NOT_PLACED ? "Not placed yet"
     : [building===ALL?"All locations":building,floor===ALL?null:floor].filter(Boolean).join(" / ");
   const viewerIndex=shown.findIndex(e=>e.key===viewerKey);
   const viewed=viewerIndex<0?null:shown[viewerIndex];
@@ -153,13 +160,13 @@ export default function StaffCatalog() {
   const pdfFilterLines = useMemo(()=>{
     const sec=section!==ALL?locations.find(l=>l.id===section):undefined;
     return [
-      "Shop: "+(building===ALL?"All":building)+" · Floor: "+(floor===ALL?"All":floor)+" · Section: "+(sec?partLabel(sec):"All"),
+      "Shop: "+(building===ALL?"All":building===NOT_PLACED?"Not placed yet":building)+" · Floor: "+(floor===ALL?"All":floor)+" · Section: "+(sec?partLabel(sec):"All"),
       "Category: "+(categories.find(c=>c.id===category)?.name||"All")+" · Sub-category: "+(subCategories.find(c=>c.id===subCategory)?.name||"All"),
       "Stock: "+(stockView==="available"?"Available now":stockView==="out"?"Out of stock":"All items")+(search.trim()?" · Search: "+search.trim():""),
     ];
   },[building,floor,section,category,subCategory,stockView,search,locations,categories,subCategories]);
   const locationPickers = <>
-    <Picker label="Shop / Godown" value={building} onChange={v=>{setBuilding(v);setFloor(ALL);setSection(ALL);}} options={buildings.map(b=>({id:b,label:b}))} allLabel="All locations" />
+    <Picker label="Shop / Godown" value={building} onChange={v=>{setBuilding(v);setFloor(ALL);setSection(ALL);}} options={[...buildings.map(b=>({id:b,label:b})),...(unplaced?[{id:NOT_PLACED,label:"Not placed yet ("+unplaced+")"}]:[])]} allLabel="All locations" />
     <Picker label="Floor" value={floor} onChange={v=>{setFloor(v);setSection(ALL);}} options={floors.map(f=>({id:f,label:f}))} allLabel="All floors" />
     <Picker label="Section / Part" value={section} onChange={setSection} options={sections.map(l=>({id:l.id,label:partLabel(l)+(building===ALL||floor===ALL?" · "+l.building+" · "+l.floor:"")}))} allLabel="All sections" />
   </>;
@@ -203,11 +210,13 @@ export default function StaffCatalog() {
           <Button variant="outline" size="sm" onClick={()=>setPdfOpen(true)} disabled={loading}><FileDown className="mr-1.5 h-4 w-4" /> PDF Download</Button>
           <Button variant="outline" size="sm" onClick={()=>setReverse(v=>!v)} aria-pressed={reverse}><ArrowRightLeft className="mr-1.5 h-4 w-4" />{reverse?"Reverse order":"Forward order"}</Button>
           <Button variant="outline" size="icon" className="h-9 w-9" onClick={()=>setListView(v=>!v)} aria-label={listView?"Show grid":"Show list"}>{listView?<Grid2X2 className="h-4 w-4" />:<List className="h-4 w-4" />}</Button>
-          {isAdmin&&<Button size="sm" variant="outline" onClick={()=>setSelecting(v=>!v)} disabled={loading}>{selecting?"Done selecting":"Select to move"}</Button>}
-          {isAdmin&&<Button size="sm" className="bg-amber-200 text-amber-950 hover:bg-amber-300" onClick={()=>setArrangeOpen(true)} disabled={loading||section===ALL||!sectionEntries.length}><ArrowUpDown className="mr-1.5 h-4 w-4" /> Arrange Display</Button>}
+          {canArrange&&<Button size="sm" variant="outline" onClick={()=>setSelecting(v=>!v)} disabled={loading}>{selecting?"Done selecting":"Select to move"}</Button>}
+          {isOfficeStaff&&<Button size="sm" variant="outline" onClick={()=>setNewSectionOpen(true)} disabled={loading}><Plus className="mr-1.5 h-4 w-4" /> New section</Button>}
+          {canArrange&&<Button size="sm" className="bg-amber-200 text-amber-950 hover:bg-amber-300" onClick={()=>setArrangeOpen(true)} disabled={loading||section===ALL||!sectionEntries.length}><ArrowUpDown className="mr-1.5 h-4 w-4" /> Arrange Display</Button>}
         </div>
       </div>
-      {isAdmin&&section===ALL&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ക്രമം മാറ്റാൻ ഒരു Section / Part തിരഞ്ഞെടുക്കുക. “General” ഫ്ലോറിലെ പൊതുഭാഗമാണ്.</p>}
+      {canArrange&&section===ALL&&building!==NOT_PLACED&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ക്രമം മാറ്റാൻ ഒരു Section / Part തിരഞ്ഞെടുക്കുക, എന്നിട്ട് Arrange Display. “General” ഫ്ലോറിലെ പൊതുഭാഗമാണ്.{unplaced>0?" "+unplaced+" സാധനത്തിന് ഇനിയും സ്ഥലം കൊടുത്തിട്ടില്ല: Shop / Godown-ൽ “Not placed yet” എടുത്ത്, Select to move.":""}</p>}
+      {canArrange&&building===NOT_PLACED&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ഈ സാധനങ്ങൾക്ക് ഇനിയും floor / section കൊടുത്തിട്ടില്ല. പേര് search ചെയ്യുക, Select to move അമർത്തി തിരഞ്ഞെടുക്കുക, Move selected.</p>}
       {selecting&&<div className="sticky top-20 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 shadow-sm">
         <span className="text-sm font-medium">{selectedRows.length} selected</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>setSelected(new Set(shown.map(e=>e.key)))}>Select all</Button><Button size="sm" onClick={()=>setMoveEntries(selectedRows)} disabled={!selectedRows.length}>Move selected <ArrowRight className="ml-1 h-4 w-4" /></Button></div>
       </div>}
@@ -219,7 +228,7 @@ export default function StaffCatalog() {
       </div>}
     </div>
     <CatalogPdfExportDialog open={pdfOpen} onOpenChange={setPdfOpen} allRows={entries} filteredRows={shown} lookup={pdfLookup} filters={<>{locationPickers}{categoryPickers}</>} filterLines={pdfFilterLines} scopeLabel={scopeLabel} loading={loading} />
-    <FloorReorderDialog open={arrangeOpen&&isAdmin} onOpenChange={setArrangeOpen} locationLabel={scopeLabel} items={sectionEntries.map(e=>({id:e.refId,kind:e.kind,product_name:e.product.product_name,product_code:e.product.product_code,cover_url:e.cover,color_label:e.variant?.color_name,stock:e.stock,location_id:e.location_id,floor_display_order:e.floor_display_order}))} onSaved={()=>void updated()} allLocations={locations} />
+    <FloorReorderDialog open={arrangeOpen&&canArrange} onOpenChange={setArrangeOpen} locationLabel={scopeLabel} items={sectionEntries.map(e=>({id:e.refId,kind:e.kind,product_name:e.product.product_name,product_code:e.product.product_code,cover_url:e.cover,color_label:e.variant?.color_name,stock:e.stock,location_id:e.location_id,floor_display_order:e.floor_display_order}))} onSaved={()=>void updated()} allLocations={locations} />
     <Dialog open={!!viewed} onOpenChange={o=>{if(!o)setViewerKey(null);}}>
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-lg overflow-y-auto rounded-2xl p-4 sm:p-6">
         <DialogHeader><DialogTitle>{viewed?toTitleCase(viewed.product.product_name):"Item"}</DialogTitle></DialogHeader>
@@ -230,12 +239,13 @@ export default function StaffCatalog() {
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{locationLabel(locations.find(l=>l.id===viewed.location_id))}</p>
           {viewed.product.description&&<p className="whitespace-pre-line text-sm">{viewed.product.description}</p>}
           {(viewed.product.material||viewed.product.dimensions)&&<p className="text-xs text-muted-foreground">{[viewed.product.material,viewed.product.dimensions].filter(Boolean).join(" · ")}</p>}
-          {isAdmin&&<div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={()=>setMoveEntries([viewed])}><MapPin className="mr-1.5 h-4 w-4" /> Move location</Button>{viewed.kind==="bundle"?<Button variant="outline" asChild><Link to={"/admin/bundles/"+viewed.refId}>Manage set stock</Link></Button>:<Button variant="outline" onClick={()=>setStockEntry(viewed)}>Stock In / Out</Button>}</div>}
+          {canArrange&&<div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={()=>setMoveEntries([viewed])}><MapPin className="mr-1.5 h-4 w-4" /> Move location</Button>{isAdmin&&(viewed.kind==="bundle"?<Button variant="outline" asChild><Link to={"/admin/bundles/"+viewed.refId}>Manage set stock</Link></Button>:<Button variant="outline" onClick={()=>setStockEntry(viewed)}>Stock In / Out</Button>)}</div>}
           <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-background pt-3"><Button variant="outline" disabled={viewerIndex<=0} onClick={()=>setViewerKey(shown[viewerIndex-1].key)}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button><Button disabled={viewerIndex>=shown.length-1} onClick={()=>setViewerKey(shown[viewerIndex+1].key)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button></div>
         </>}
       </DialogContent>
     </Dialog>
     <MoveDialog entries={moveEntries} locations={locations} onClose={()=>setMoveEntries([])} onSaved={updated} />
+    <NewSectionDialog open={newSectionOpen} onOpenChange={setNewSectionOpen} locations={locations} building={building===ALL||building===NOT_PLACED?"":building} floor={floor===ALL?"":floor} onSaved={async(id)=>{await load();setSection(id);}} />
     <SnapSearchDialog open={snapOpen} onOpenChange={setSnapOpen} catalogPin={verifiedSnapPin} />
     <Dialog open={snapPinOpen} onOpenChange={o=>{if(!verifyingSnap){setSnapPinOpen(o);if(!o)setSnapPin("");}}}><DialogContent className="max-w-sm rounded-2xl"><DialogHeader><DialogTitle>SnapSearch access</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">Photo search uses the existing Catalog PIN. Floor browsing opens with your staff login.</p><Input type="password" value={snapPin} onChange={e=>setSnapPin(e.target.value)} placeholder="Photo search PIN" aria-label="Photo search PIN" /><Button disabled={!snapPin||verifyingSnap} onClick={async()=>{setVerifyingSnap(true);try{const {data,error}=await supabase.rpc("verify_catalog_pin",{_pin:snapPin});if(error||!data){toast({title:"Wrong PIN",variant:"destructive"});return;}setVerifiedSnapPin(snapPin);setSnapPin("");setSnapPinOpen(false);setSnapOpen(true);}finally{setVerifyingSnap(false);}}}>{verifyingSnap&&<Loader2 className="mr-2 h-4 w-4 animate-spin" />}Open photo search</Button></DialogContent></Dialog>
     <FloorStockDialog entry={stockEntry} onClose={()=>setStockEntry(null)} onSaved={updated} />
@@ -300,4 +310,41 @@ function FloorStockDialog({entry,onClose,onSaved}:{entry:FloorEntry|null;onClose
   };
   const reasons=direction==="in"?[{id:"purchase",label:"Purchase / received"},{id:"production",label:"Production completed"},{id:"return",label:"Customer return"},{id:"adjustment",label:"Count correction"}]:[{id:"sale",label:"Sale / dispatch"},{id:"damage",label:"Damage"},{id:"adjustment",label:"Count correction"}];
   return <Dialog open={!!entry} onOpenChange={o=>{if(!o&&!saving)onClose();}}><DialogContent className="max-w-md rounded-2xl"><DialogHeader><DialogTitle>Stock In / Out</DialogTitle></DialogHeader><p className="text-sm">{entry?.product.product_name}{entry?.variant?" · "+entry.variant.color_name:""} · <strong>{entry?.stock} here</strong></p><Picker label="Action" value={direction} onChange={v=>{setDirection(v);setReason(v==="in"?"purchase":"sale");change();}} options={[{id:"in",label:"Stock In"},{id:"out",label:"Stock Out"}]} /><div className="space-y-1.5"><Label htmlFor="floor-stock-qty">Quantity</Label><Input id="floor-stock-qty" type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={e=>{setQuantity(e.target.value);change();}} disabled={saving} /></div><Picker label="Reason" value={reason} onChange={v=>{setReason(v);change();}} options={reasons} /><Input value={note} onChange={e=>{setNote(e.target.value);change();}} placeholder="Note / invoice number (optional)" aria-label="Stock note" /><p className="text-xs text-muted-foreground">സ്ഥലം മാറ്റാൻ “Move location” ഉപയോഗിക്കുക. ഡെലിവറിയിൽ സ്റ്റോക്ക് ഇതിനകം കുറച്ചിട്ടുണ്ടെങ്കിൽ വീണ്ടും Stock Out ചെയ്യരുത്.</p><DialogFooter><Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button><Button onClick={()=>void save()} disabled={saving}>{saving&&<Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save Stock {direction==="in"?"In":"Out"}</Button></DialogFooter></DialogContent></Dialog>;
+}
+
+// Add a section (for example "Section A" or "Sofa corner") under a shop or godown floor.
+// Nothing is deleted here; an unused section can be switched off from Products → Locations.
+function NewSectionDialog({open,onOpenChange,locations,building:startBuilding,floor:startFloor,onSaved}:{open:boolean;onOpenChange:(o:boolean)=>void;locations:FloorLocation[];building:string;floor:string;onSaved:(id:string)=>Promise<void>}) {
+  const [building,setBuilding]=useState("");
+  const [floor,setFloor]=useState("");
+  const [name,setName]=useState("");
+  const [saving,setSaving]=useState(false);
+  useEffect(()=>{if(open){setBuilding(startBuilding);setFloor(startFloor);setName("");}},[open,startBuilding,startFloor]);
+  const buildings=[...new Set(locations.map(l=>l.building))];
+  const floors=[...new Set(locations.filter(l=>l.building===building).map(l=>l.floor))];
+  const clean=(v:string)=>v.trim().replace(/\s+/g," ");
+  const dup=locations.some(l=>l.building===clean(building)&&l.floor===clean(floor)&&(l.section||"").toLowerCase()===clean(name).toLowerCase());
+  const save=async()=>{
+    if(!clean(building)||!clean(floor)||!clean(name)||dup)return;
+    setSaving(true);
+    try{
+      const {data:last}=await db.from("product_locations").select("display_order").order("display_order",{ascending:false}).limit(1);
+      const {data,error}=await db.from("product_locations").insert({building:clean(building),floor:clean(floor),section:clean(name),part:clean(name),display_order:Number(last?.[0]?.display_order??0)+10,is_active:true}).select("id").single();
+      if(error)throw error;
+      toast({title:"Section added",description:[clean(building),clean(floor),clean(name)].join(" / ")});
+      onOpenChange(false);await onSaved(data.id);
+    }catch(e){toast({title:"Could not add section",description:(e as any)?.message,variant:"destructive"});}
+    finally{setSaving(false);}
+  };
+  return <Dialog open={open} onOpenChange={o=>{if(!saving)onOpenChange(o);}}><DialogContent className="max-w-md rounded-2xl">
+    <DialogHeader><DialogTitle>New section</DialogTitle></DialogHeader>
+    <p className="text-sm text-muted-foreground">ഉദാ: Main Shop / 1st Floor / Section A. പുതിയ godown ആണെങ്കിൽ പേര് type ചെയ്യുക.</p>
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label htmlFor="ns-building">Shop / Godown</Label><Input id="ns-building" list="ns-buildings" value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");}} placeholder="Main Shop" /><datalist id="ns-buildings">{buildings.map(b=><option key={b} value={b} />)}</datalist></div>
+      <div className="space-y-1.5"><Label htmlFor="ns-floor">Floor</Label><Input id="ns-floor" list="ns-floors" value={floor} onChange={e=>setFloor(e.target.value)} placeholder="1st Floor" /><datalist id="ns-floors">{(floors.length?floors:["Ground Floor","1st Floor","2nd Floor"]).map(f=><option key={f} value={f} />)}</datalist></div>
+      <div className="space-y-1.5"><Label htmlFor="ns-name">Section name</Label><Input id="ns-name" value={name} onChange={e=>setName(e.target.value)} placeholder="Section A" maxLength={40} /></div>
+      {dup&&<p className="text-xs text-destructive">ഈ section ഇതിനകം ഉണ്ട്.</p>}
+    </div>
+    <DialogFooter><Button variant="outline" disabled={saving} onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={saving||dup||!clean(building)||!clean(floor)||!clean(name)} onClick={()=>void save()}>{saving&&<Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add section</Button></DialogFooter>
+  </DialogContent></Dialog>;
 }
