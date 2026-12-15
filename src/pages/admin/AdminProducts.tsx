@@ -73,6 +73,38 @@ type Product = {
   stock_status: "in_stock" | "out_of_stock";
   product_images: { id: string; image_url: string; display_order: number }[];
   deleted_at?: string | null;
+  primary_image_url?: string | null;
+  primary_material?: string | null;
+  color_finish?: string | null;
+  dim_height?: number | null;
+  dim_width?: number | null;
+  dim_depth?: number | null;
+};
+
+// "Needs details" check: what a product is missing. Products come from
+// Output Books with a name, code and MRP only, so these show staff what to
+// fill in. Finding a gap never hides, unpublishes or deletes anything.
+type Gap = "photo" | "mrp" | "subcat" | "size" | "material" | "colour" | "place";
+const GAP_LABEL: Record<Gap, string> = {
+  photo: "No photo",
+  mrp: "No MRP",
+  subcat: "No sub-category",
+  place: "Not placed on a floor",
+  size: "No size",
+  material: "No material",
+  colour: "No colour",
+};
+const blank = (v: string | null | undefined) => !v || v.trim() === "";
+const productGaps = (p: Product, placed: boolean): Gap[] => {
+  const g: Gap[] = [];
+  if (blank(p.primary_image_url) && (p.product_images ?? []).length === 0) g.push("photo");
+  if (!(Number(p.mrp) > 0)) g.push("mrp");
+  if (!p.sub_category_id) g.push("subcat");
+  if (!placed) g.push("place");
+  if (blank(p.dimensions) && p.dim_height == null && p.dim_width == null && p.dim_depth == null) g.push("size");
+  if (blank(p.material) && blank(p.primary_material)) g.push("material");
+  if ((p.available_colors ?? []).length === 0 && blank(p.color_finish)) g.push("colour");
+  return g;
 };
 
 type FormState = {
@@ -182,6 +214,7 @@ const AdminProducts = () => {
   const [historyReloadKey, setHistoryReloadKey] = useState(0);
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [showDraftsOnly, setShowDraftsOnly] = useState(false);
+  const [filterGap, setFilterGap] = useState<Gap | "__all__">("__all__");
   const [filterMainCat, setFilterMainCat] = useState<string>("__all__");
   const [filterSubCat, setFilterSubCat] = useState<string>("__all__");
   const [filterColor, setFilterColor] = useState<string>("__all__");
@@ -295,6 +328,9 @@ const AdminProducts = () => {
     if (showDraftsOnly) {
       list = list.filter((p) => !p.is_published);
     }
+    if (filterGap !== "__all__") {
+      list = list.filter((p) => productGaps(p, locations.some((x) => x.id === p.location_id)).includes(filterGap));
+    }
     if (filterMainCat !== "__all__") {
       list = list.filter((p) => p.main_category_id === filterMainCat);
     }
@@ -357,7 +393,7 @@ const AdminProducts = () => {
       list = scored.map((x) => x.p);
     }
     return list;
-  }, [products, deferredSearch, searchIndex, showLowStockOnly, showDraftsOnly, filterMainCat, filterSubCat, filterColor, filterPriceMin, filterPriceMax, filterProductName, filterProductCode, filterBuilding, filterFloor, filterLocId, locations]);
+  }, [products, deferredSearch, searchIndex, showLowStockOnly, showDraftsOnly, filterGap, filterMainCat, filterSubCat, filterColor, filterPriceMin, filterPriceMax, filterProductName, filterProductCode, filterBuilding, filterFloor, filterLocId, locations]);
   const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [filtered, viewMode]);
   useEffect(() => {
@@ -397,8 +433,15 @@ const AdminProducts = () => {
     [filterMainCat, subCats],
   );
 
+  const gapCounts = useMemo(() => {
+    const placed = new Set(locations.map((l) => l.id));
+    const c: Record<Gap, number> = { photo: 0, mrp: 0, subcat: 0, place: 0, size: 0, material: 0, colour: 0 };
+    for (const p of products) for (const g of productGaps(p, !!p.location_id && placed.has(p.location_id))) c[g] += 1;
+    return c;
+  }, [products, locations]);
+
   const hasActiveFilters =
-    !!search || showLowStockOnly || showDraftsOnly ||
+    !!search || showLowStockOnly || showDraftsOnly || filterGap !== "__all__" ||
     filterMainCat !== "__all__" || filterSubCat !== "__all__" || filterColor !== "__all__" ||
     filterProductName !== "__all__" || filterProductCode !== "__all__" ||
     !!filterPriceMin || !!filterPriceMax ||
@@ -406,7 +449,7 @@ const AdminProducts = () => {
 
   const clearAllFilters = () => {
     setSearch("");
-    setShowLowStockOnly(false); setShowDraftsOnly(false);
+    setShowLowStockOnly(false); setShowDraftsOnly(false); setFilterGap("__all__");
     setFilterMainCat("__all__"); setFilterSubCat("__all__"); setFilterColor("__all__");
     setFilterProductName("__all__"); setFilterProductCode("__all__");
     setFilterPriceMin(""); setFilterPriceMax("");
@@ -1178,6 +1221,30 @@ const AdminProducts = () => {
           <EyeOff className="h-3.5 w-3.5" />
           Drafts {draftCount > 0 && `(${draftCount})`}
         </Button>
+      </div>
+
+      {/* Needs details: tap a gap to list the products missing it, then open and fill. */}
+      <div className="mb-4 rounded-lg border border-amber-300/60 bg-amber-50/60 p-3 dark:bg-amber-950/20">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold">Needs details · വിവരം കുറവുള്ളവ</p>
+          <p className="text-xs text-muted-foreground">Tap one to list those products, then open each and fill it in. Nothing is hidden or removed.</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(GAP_LABEL) as Gap[]).map((g) => (
+            <Button
+              key={g}
+              type="button"
+              size="sm"
+              variant={filterGap === g ? "default" : "outline"}
+              onClick={() => setFilterGap((cur) => (cur === g ? "__all__" : g))}
+              className={filterGap === g ? "h-8 gap-1 text-xs" : "h-8 gap-1 bg-background text-xs"}
+              disabled={gapCounts[g] === 0 && filterGap !== g}
+            >
+              {GAP_LABEL[g]}
+              <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-foreground">{gapCounts[g]}</span>
+            </Button>
+          ))}
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
