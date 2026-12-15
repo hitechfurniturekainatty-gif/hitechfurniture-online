@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useHomepageSettings } from "@/hooks/useHomepageSettings";
 import { openEnquiryForm } from "@/lib/enquiryForm";
+import { SiteSearch } from "./SiteSearch";
 
 export const SiteHeader = () => {
   const { user, isStaff } = useAuth();
@@ -69,7 +70,8 @@ export const SiteHeader = () => {
           <a href="/#contact" className={desktopLink}>Showroom</a>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-2.5 md:flex-1 lg:flex-none">
+          <SiteSearch className="lg:w-56 xl:w-64" />
           <button
             type="button"
             onClick={() => openEnquiryForm()}

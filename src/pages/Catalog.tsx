@@ -53,7 +53,10 @@ const Catalog = () => {
   const subCats = allSubCats;
   const products = useMemo(() => allProducts.filter((p) => !vis.itemHidden({ id: p.id, main_category_id: p.main_category_id, sub_category_id: p.sub_category_id, isBundle: !!p.__isBundle })), [allProducts, vis]);
   const hiddenForPublicCount = useMemo(() => vis.isStaffViewer ? allProducts.filter((p) => vis.itemHiddenForPublic({ id: p.id, main_category_id: p.main_category_id, sub_category_id: p.sub_category_id, isBundle: !!p.__isBundle })).length : 0, [allProducts, vis]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  // The header search sends ?q=; follow it when it changes.
+  const urlQ = params.get("q");
+  useEffect(() => { if (urlQ !== null) setSearch(urlQ); }, [urlQ]);
   const deferredSearch = useDeferredValue(search);
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [loading, setLoading] = useState(true);

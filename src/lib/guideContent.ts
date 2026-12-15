@@ -850,6 +850,7 @@ export const CHAPTERS: GuideChapter[] = [
         audience: ["everyone"],
         bullets: [
           "New Order Board under Overview: To deliver, To follow up and Completed tabs by salesman, with items still to come, creditor pieces, whether every item is ready, delivery dates and balances on one page.",
+          "Search box at the top of every page: on the website it opens the catalog with your search, inside the staff portal it opens the Staff Catalog (with MRP and where the item is). On phones, tap the search icon.",
           "Staff Catalog: office staff and warehouse can now drag items into walking order and move them to another floor, section or godown. New section button, and a 'Not placed yet' list for items with no place.",
           "Arrived message is now warmer and shorter, asks the customer to reply 1 or 2, and comes in മലയാളം or English to match how the customer writes.",
         ],

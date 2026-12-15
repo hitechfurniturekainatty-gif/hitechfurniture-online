@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -59,7 +59,11 @@ export default function StaffCatalog() {
   const [subCategory,setSubCategory] = useState(ALL);
   const [pdfOpen,setPdfOpen] = useState(false);
   const [stockView,setStockView] = useState("available");
-  const [search,setSearch] = useState("");
+  const [params] = useSearchParams();
+  const [search,setSearch] = useState(()=>params.get("q")??"");
+  // The search box in the top bar sends ?q=; follow it when it changes.
+  const urlQ = params.get("q");
+  useEffect(()=>{ if(urlQ!==null) setSearch(urlQ); },[urlQ]);
   const [reverse,setReverse] = useState(false);
   const [listView,setListView] = useState(false);
   const [arrangeOpen,setArrangeOpen] = useState(false);
