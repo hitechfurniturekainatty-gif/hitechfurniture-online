@@ -872,7 +872,9 @@ const AdminQuotationEditor = () => {
         terms: saveQ.terms,
         show_seal_sign: !!saveQ.show_seal_sign,
         salesperson_name: saveQ.salesperson_name,
-      }).eq("id", saveQ.id);
+        delivery_place: saveQ.delivery_place?.trim() || null,
+        delivery_route_id: saveQ.delivery_route_id || null,
+      } as any).eq("id", saveQ.id);
       if (error) {
         savingRef.current = false;
         setSaving(false);
