@@ -23,3 +23,15 @@ describe("offers", () => {
     expect(safeOfferLink("")).toBeNull();
   });
 });
+
+import { reviewRequestMessage } from "./supplierOrders";
+describe("review request message", () => {
+  it("is warm, short and carries the link in both languages", () => {
+    const ml = reviewRequestMessage("Anu", "https://x/s/f/t", "ml");
+    expect(ml).toContain("നമസ്കാരം Anu");
+    expect(ml).toContain("https://x/s/f/t");
+    const en = reviewRequestMessage(null, "https://x/s/f/t", "en");
+    expect(en.startsWith("Hello, warm greetings")).toBe(true);
+    expect(en.split("\n").length).toBe(5);
+  });
+});

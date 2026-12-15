@@ -8,12 +8,15 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { indianPhone, reviewRequestMessage, type MessageLang } from "@/lib/supplierOrders";
 
 type Row = {
   id: string; quotation_id: string; rating: number; comment: string | null; google_clicked_at: string | null;
   handled_at: string | null; handled_note: string | null; created_at: string; updated_at: string;
   quotations: { quotation_id: string | null; party_name: string | null; party_phone: string | null; party_place: string | null; salesperson_name: string | null } | null;
 };
+
+type AskRow = { id: string; quotation_id: string | null; party_name: string | null; party_phone: string | null; party_place: string | null; share_token: string | null; delivered_at: string | null; salesperson_name: string | null };
 
 /** Customer feedback from /s/f/:token. Low ratings stay on top until someone marks them handled. */
 const AdminFeedback = () => {
@@ -22,6 +25,9 @@ const AdminFeedback = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"open" | "low" | "all">("open");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  // Delivered in the last 30 days and no rating yet: staff send the review request themselves.
+  const [ask, setAsk] = useState<AskRow[]>([]);
+  const [langFor, setLangFor] = useState<Record<string, MessageLang>>({});
 
   const load = async () => {
     setLoading(true);
@@ -29,6 +35,13 @@ const AdminFeedback = () => {
       .select("id,quotation_id,rating,comment,google_clicked_at,handled_at,handled_note,created_at,updated_at,quotations(quotation_id,party_name,party_phone,party_place,salesperson_name)")
       .order("updated_at", { ascending: false }).limit(500);
     if (error) toast.error(error.message); else setRows(data ?? []);
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const d = await (supabase as any).from("quotations")
+      .select("id,quotation_id,party_name,party_phone,party_place,share_token,delivered_at,salesperson_name")
+      .is("deleted_at", null).not("delivered_at", "is", null).gte("delivered_at", since)
+      .order("delivered_at", { ascending: false }).limit(100);
+    const rated = new Set(((data ?? []) as Row[]).map((r) => r.quotation_id));
+    setAsk(((d.data ?? []) as AskRow[]).filter((q) => q.share_token && !rated.has(q.id)));
     setLoading(false);
   };
   useEffect(() => { void load(); }, []);
@@ -62,6 +75,27 @@ const AdminFeedback = () => {
         <div className="rounded-xl border bg-card p-3"><p className="text-xs">Low, not handled</p><p className="text-2xl font-bold text-red-600">{stats.open}</p></div>
         <div className="rounded-xl border bg-card p-3"><p className="text-xs">Opened Google review</p><p className="text-2xl font-bold">{stats.google}</p></div>
       </div>
+      <details className="rounded-xl border bg-card p-3" open={ask.length > 0}>
+        <summary className="cursor-pointer font-semibold">Ask for a review · review ചോദിക്കാനുള്ളവ ({ask.length})</summary>
+        <p className="mt-1 text-xs text-muted-foreground">കഴിഞ്ഞ 30 ദിവസം delivery കഴിഞ്ഞ്, ഇതുവരെ rating ഇടാത്തവർ. WhatsApp അമർത്തിയാൽ message തയ്യാറായി തുറക്കും; നിങ്ങൾ തന്നെ send ചെയ്യുക. ഒന്നും automatic ആയി പോകില്ല.</p>
+        {!ask.length ? <p className="mt-2 text-sm text-muted-foreground">ഇപ്പോൾ ആരുമില്ല.</p> : <div className="mt-2 space-y-2">{ask.map((q) => {
+          const lang = langFor[q.id] ?? "ml";
+          const link = `${window.location.origin}/s/f/${q.share_token}`;
+          const text = reviewRequestMessage(q.party_name, link, lang);
+          const phone = indianPhone(q.party_phone);
+          return <div key={q.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{q.party_name || "Customer"} · {q.party_place || "—"}</p>
+              <p className="text-xs text-muted-foreground">{[q.quotation_id, q.delivered_at && `Delivered ${new Date(q.delivered_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`, q.salesperson_name].filter(Boolean).join(" · ")}</p>
+            </div>
+            <div className="flex overflow-hidden rounded-md border text-xs">
+              {(["ml", "en"] as const).map((l) => <button key={l} type="button" onClick={() => setLangFor((m) => ({ ...m, [q.id]: l }))} className={`px-2 py-1 ${lang === l ? "bg-primary text-primary-foreground" : ""}`}>{l === "ml" ? "മലയാളം" : "English"}</button>)}
+            </div>
+            {phone && <Button asChild size="sm"><a href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WhatsApp</a></Button>}
+            <Button size="sm" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(text); toast.success("Message copied"); } catch { window.prompt("Message", text); } }}>Copy</Button>
+          </div>;
+        })}</div>}
+      </details>
       <div className="flex flex-wrap gap-2">
         {([["open", "Low · to call"], ["low", "All low"], ["all", "All"]] as const).map(([k, l]) =>
           <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => setFilter(k)}>{l}</Button>)}

@@ -125,3 +125,28 @@ export function creditorListText(supplier: string, rows: { what: string; qty: nu
   const lines = rows.map((r, i) => `${i + 1}. ${r.what} × ${r.qty} (പറഞ്ഞ തീയതി ${shortDate(r.expected_on)})`);
   return `${supplier}, Hitech Furniture-ന്റെ pending പണികൾ:\n${lines.join("\n")}\nഓരോന്നും എന്ന് റെഡിയാകും എന്ന് അറിയിക്കാമോ?`;
 }
+
+/**
+ * Review request staff send the customer themselves after delivery, with the feedback
+ * link (1–5 stars; 4–5 stars then see the Google review button). Nothing sends it
+ * automatically.
+ */
+export function reviewRequestMessage(customer: string | null, link: string, lang: MessageLang = "ml"): string {
+  const name = (customer ?? "").trim();
+  if (lang === "en") {
+    return [
+      `Hello${name ? ` ${name}` : ""}, warm greetings from Hitech Furniture.`,
+      "We hope your furniture reached you safely. Are you happy with it?",
+      "It takes just a minute: please tap a star on this page.",
+      link,
+      "If anything is not right, just reply here and we will sort it out. Thank you so much!",
+    ].join("\n");
+  }
+  return [
+    `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്ന് സ്നേഹപൂർവ്വം.`,
+    "നിങ്ങളുടെ furniture സുരക്ഷിതമായി എത്തിയെന്ന് കരുതുന്നു. ഇഷ്ടമായോ?",
+    "ഒരു മിനിറ്റ് മതി, ഈ link-ൽ ഒരു star തൊട്ട് അറിയിക്കാമോ?",
+    link,
+    "എന്തെങ്കിലും ശരിയായില്ലെങ്കിൽ ഇവിടെ reply ചെയ്താൽ മതി, ഞങ്ങൾ ശരിയാക്കാം. ഒരുപാട് നന്ദി!",
+  ].join("\n");
+}

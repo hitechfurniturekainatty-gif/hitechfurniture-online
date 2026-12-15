@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FileDown, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -35,6 +36,10 @@ const PICK = 5;
  */
 export default function AdminBudgetCatalogues() {
   const vis = usePublicCatalogVisibility();
+  // Opened from a lead: who it is for and what they asked, to pick the category.
+  const [params] = useSearchParams();
+  const forName = (params.get("for") ?? "").trim();
+  const need = (params.get("need") ?? "").toLowerCase();
   const [mains, setMains] = useState<MainCat[]>([]);
   const [subs, setSubs] = useState<SubCat[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -75,7 +80,13 @@ export default function AdminBudgetCatalogues() {
   }, [usable]);
 
   const catList = useMemo(() => mains.filter((m) => (countByCat[m.id] ?? 0) > 0), [mains, countByCat]);
-  useEffect(() => { if (!catId && catList.length) setCatId(catList[0].id); }, [catList, catId]);
+  useEffect(() => {
+    if (catId || !catList.length) return;
+    // From a lead: the category whose name (or its first word, e.g. "sofa" in "Sofa Sets") is in the enquiry.
+    const words = (n: string) => n.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).map((w) => w.replace(/s$/, ""));
+    const hit = need ? catList.find((c) => words(c.name).some((w) => need.includes(w))) : undefined;
+    setCatId((hit ?? catList[0]).id);
+  }, [catList, catId, need]);
 
   const cover = (r: Row) => [...(r.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? r.primary_image_url ?? null;
 
@@ -158,6 +169,12 @@ export default function AdminBudgetCatalogues() {
           </div>
           <Button variant="outline" size="sm" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
         </div>
+
+        {forName && (
+          <div className="rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+            <b>{forName}</b>-ന് വേണ്ടി{need ? <> · ആവശ്യം: <span className="italic">{need.slice(0, 120)}</span></> : null}. Range തിരഞ്ഞെടുത്ത് Share അമർത്തുക; WhatsApp-ൽ നിങ്ങൾ തന്നെ send ചെയ്യുക.
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
           <div className="min-w-[220px]">

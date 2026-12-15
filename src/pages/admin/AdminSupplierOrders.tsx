@@ -24,6 +24,11 @@ import { isCustomItem } from "@/lib/orderPhotoGate";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tables are newer than the generated types
 const db = supabase as any;
 
+type StockToBuy = {
+  product_id: string; product_name: string | null; product_code: string | null; image_url: string | null;
+  needed: number; in_stock: number; on_order: number; short: number; first_delivery: string | null;
+  orders: { quotation_id: string; code: string | null; party: string | null; qty: number; due: string | null }[] | null;
+};
 type NotOrdered = {
   item_id: string; quotation_id: string; quotation_code: string | null; party_name: string | null; party_place: string | null;
   description: string | null; quantity: number | null; image_url: string | null; expected_delivery_date: string | null;
@@ -68,6 +73,7 @@ function SupplierOrdersPage() {
   const [tab, setTab] = useState<Tab>(startTab === "waiting" || startTab === "creditor" || startTab === "arrived" || startTab === "done" ? startTab : "todo");
   const [loading, setLoading] = useState(true);
   const [todo, setTodo] = useState<NotOrdered[]>([]);
+  const [toBuy, setToBuy] = useState<StockToBuy[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,15 +85,18 @@ function SupplierOrdersPage() {
   const load = async () => {
     setLoading(true);
     const since = addDays(today, -60);
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       db.rpc("custom_items_not_ordered"),
       db.from("supplier_orders")
         .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,progress,supplier_phone,last_followup_on,followup_note,next_followup_on,planned_delivery_on,customer_told_at,quotations(quotation_id,party_name,party_place,party_phone,expected_delivery_date),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
         .or(`status.eq.ordered,updated_at.gte.${since},and(status.eq.received,customer_told_at.is.null,quotation_id.not.is.null)`)
         .order("expected_on", { ascending: true }).limit(500),
+      db.rpc("stock_items_to_buy"),
     ]);
     if (a.error) toast.error(a.error.message); else setTodo(a.data ?? []);
     if (b.error) toast.error(b.error.message); else setOrders(b.data ?? []);
+    // Older database without the helper: just show nothing here.
+    setToBuy(c.error ? [] : (c.data ?? []));
     setLoading(false);
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -108,6 +117,8 @@ function SupplierOrdersPage() {
   const suppliers = useMemo(() => Array.from(new Set(orders.map((o) => o.supplier_name.trim()))).sort(), [orders]);
   const inQuote = <T extends { quotation_id: string | null }>(rows: T[]) => onlyQuote ? rows.filter((r) => r.quotation_id === onlyQuote) : rows;
   const todoRows = inQuote(todo);
+  const buyRows = onlyQuote ? toBuy.filter((r) => (r.orders ?? []).some((o) => o.quotation_id === onlyQuote)) : toBuy;
+  const todoCount = todoRows.length + buyRows.length;
   const waiting = inQuote(orders.filter((o) => o.status === "ordered"));
   const arrivedRows = inQuote(orders.filter((o) => o.status === "received" && !!o.quotation_id && !o.customer_told_at));
   const done = inQuote(orders.filter((o) => o.status !== "ordered" && !(o.status === "received" && o.quotation_id && !o.customer_told_at)))
@@ -147,6 +158,13 @@ function SupplierOrdersPage() {
     // Default: two days before the customer's delivery date, else one week.
     expected_on: r.expected_delivery_date && addDays(r.expected_delivery_date, -2) > today ? addDays(r.expected_delivery_date, -2) : addDays(today, 7),
     note: "",
+  });
+  const startFromStock = (r: StockToBuy) => setDraft({
+    quotation_id: null, quotation_item_id: null, product_id: r.product_id, title: `Stock purchase · ${r.product_name ?? "Item"}`,
+    item_text: `${r.product_name ?? "Item"}${r.product_code ? ` (${r.product_code})` : ""}`, qty: String(Number(r.short) || 1),
+    supplier: "", phone: "", ordered_on: today,
+    expected_on: r.first_delivery && addDays(r.first_delivery, -2) > today ? addDays(r.first_delivery, -2) : addDays(today, 7),
+    note: (r.orders ?? []).map((o) => `${o.party ?? "Customer"}${o.code ? ` ${o.code}` : ""} × ${Number(o.qty)}`).join(", ").slice(0, 300),
   });
   const startBlank = () => setDraft({ quotation_id: null, quotation_item_id: null, product_id: null, title: "Stock purchase / other", item_text: "",
     qty: "1", supplier: "", phone: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
@@ -241,8 +259,8 @@ function SupplierOrdersPage() {
         )}
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <button type="button" onClick={() => setTab("todo")} className={`rounded-xl border p-3 text-left ${todoRows.length ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/20" : ""}`}>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Not ordered yet</p><p className="mt-1 text-2xl font-semibold">{todoRows.length}</p>
+          <button type="button" onClick={() => setTab("todo")} className={`rounded-xl border p-3 text-left ${todoCount ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/20" : ""}`}>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Not ordered yet</p><p className="mt-1 text-2xl font-semibold">{todoCount}</p>
           </button>
           <button type="button" onClick={() => setTab("waiting")} className="rounded-xl border p-3 text-left">
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Waiting from supplier</p><p className="mt-1 text-2xl font-semibold">{waiting.length}</p>
@@ -257,7 +275,7 @@ function SupplierOrdersPage() {
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
           <TabsList className="h-auto flex-wrap justify-start">
-            <TabsTrigger value="todo">Not ordered yet ({todoRows.length})</TabsTrigger>
+            <TabsTrigger value="todo">Not ordered yet ({todoCount})</TabsTrigger>
             <TabsTrigger value="waiting">Waiting ({waiting.length})</TabsTrigger>
             <TabsTrigger value="creditor">By creditor ({byCreditor.length})</TabsTrigger>
             <TabsTrigger value="arrived">Arrived ({arrived.length})</TabsTrigger>
@@ -267,8 +285,34 @@ function SupplierOrdersPage() {
 
         {loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : (
           <div className="space-y-2">
+            {tab === "todo" && buyRows.length > 0 && (
+              <div className="space-y-2">
+                <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Stock to buy · confirmed orders-ന് stock തികയില്ല</p>
+                {buyRows.map((r) => (
+                  <div key={r.product_id} className="flex items-center gap-3 rounded-xl border border-amber-300 bg-card p-3">
+                    <Thumb src={r.image_url} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{r.product_name ?? "Item"}{r.product_code ? <span className="text-muted-foreground"> · {r.product_code}</span> : null}</p>
+                      <p className="text-xs text-muted-foreground">
+                        വേണ്ടത് {Number(r.needed)} · stock {Number(r.in_stock)}{Number(r.on_order) ? ` · ഓർഡർ ചെയ്തത് ${Number(r.on_order)}` : ""} · <b className="text-amber-700 dark:text-amber-400">വാങ്ങേണ്ടത് {Number(r.short)}</b>
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {(r.orders ?? []).map((o, i) => (
+                          <span key={`${o.quotation_id}-${i}`}>{i ? ", " : ""}<Link to={`/admin/quotations/${o.quotation_id}`} className="text-primary hover:underline">{o.party ?? "Customer"}{o.code ? ` · ${o.code}` : ""}</Link> × {Number(o.qty)}</span>
+                        ))}
+                      </p>
+                      <p className={`text-xs ${r.first_delivery && r.first_delivery < today ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+                        First delivery: {r.first_delivery ? fmt(r.first_delivery) : "date not set"}
+                      </p>
+                    </div>
+                    <Button size="sm" onClick={() => startFromStock(r)}>Ordered from…</Button>
+                  </div>
+                ))}
+                {todoRows.length > 0 && <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Custom items</p>}
+              </div>
+            )}
             {tab === "todo" && (todoRows.length === 0
-              ? <Empty text="എല്ലാ custom item-ഉം order ചെയ്തിട്ടുണ്ട്." />
+              ? (buyRows.length === 0 ? <Empty text="എല്ലാ custom item-ഉം stock-ഉം order ചെയ്തിട്ടുണ്ട്." /> : null)
               : todoRows.map((r) => (
                 <div key={r.item_id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
                   <Thumb src={r.image_url} />
