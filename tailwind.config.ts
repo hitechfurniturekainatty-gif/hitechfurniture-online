@@ -81,5 +81,9 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // `a4:` styles apply inside an <A4Sheet> page, whatever the screen size.
+    require("tailwindcss/plugin")(({ addVariant }: { addVariant: (n: string, s: string) => void }) => addVariant("a4", ".a4-sheet &")),
+  ],
 } satisfies Config;

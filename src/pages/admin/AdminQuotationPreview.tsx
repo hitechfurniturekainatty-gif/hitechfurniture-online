@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { A4Sheet } from "@/components/A4Sheet";
 import { Logo } from "@/components/Logo";
 import quoteHeaderArt from "@/assets/quote-header-art.jpg";
 import quoteFooterWave from "@/assets/quote-footer-wave.png";
@@ -627,19 +628,21 @@ const AdminQuotationPreview = () => {
         </div>
       )}
 
-      {/* Document */}
-      <article className="mx-auto max-w-4xl rounded-lg border border-border bg-white text-slate-900 shadow-sm print:border-0 print:shadow-none">
+      {/* Document — shown as one A4 page (shrinks to fit a phone) */}
+      <div className="-mx-4 bg-slate-200/70 px-2 py-4 sm:mx-0 sm:rounded-lg sm:px-6 sm:py-6 print:m-0 print:bg-transparent print:p-0">
+      <A4Sheet>
+      <article className="w-full bg-white text-slate-900">
         {/* Header — logo + company block on the left, hero art on the right (sm+) */}
         <header className="relative overflow-hidden rounded-t-lg">
           <img
             src={quoteHeaderArt}
             alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-0 h-[104px] w-[190px] sm:h-[180px] sm:w-[330px]"
+            className="pointer-events-none absolute right-0 top-0 h-[104px] w-[190px] sm:h-[180px] a4:h-[180px] sm:w-[330px] a4:w-[330px]"
           />
-          <div className="relative min-h-[118px] px-5 pb-3 pt-4 sm:min-h-[150px] sm:px-8 sm:pt-6">
-            <Logo className="h-14 w-auto sm:h-[72px]" />
-            <div className="mt-2 text-[11px] font-semibold leading-snug text-[#3B2A1C] sm:text-xs">
+          <div className="relative min-h-[118px] px-5 pb-3 pt-4 sm:min-h-[150px] a4:min-h-[150px] sm:px-8 a4:px-8 sm:pt-6 a4:pt-6">
+            <Logo className="h-14 w-auto sm:h-[72px] a4:h-[72px]" />
+            <div className="mt-2 text-[11px] font-semibold leading-snug text-[#3B2A1C] sm:text-xs a4:text-xs">
               <p>Edapetty Shopping Centre,</p>
               <p>Edapetty, Kalpetta, Wayanad - 673122</p>
               <p>Ph: {COMPANY.phone}</p>
@@ -649,25 +652,25 @@ const AdminQuotationPreview = () => {
         </header>
 
         {/* Title band + number / date */}
-        <div className="flex flex-col gap-3 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <div className="flex flex-col gap-3 px-5 sm:flex-row a4:flex-row sm:items-center a4:items-center sm:justify-between a4:justify-between sm:px-8 a4:px-8">
           <div
-            className="w-full max-w-[260px] bg-[#5E2D05] py-2 pl-5 text-lg font-bold uppercase tracking-[0.3em] text-white sm:text-xl"
+            className="w-full max-w-[260px] bg-[#5E2D05] py-2 pl-5 text-lg font-bold uppercase tracking-[0.3em] text-white sm:text-xl a4:text-xl"
             style={{ clipPath: "polygon(0 0, 97% 0, 90% 100%, 0 100%)" }}
           >
             {po ? "Purchase Order" : "Quotation"}
           </div>
-          <div className="sm:text-right">
+          <div className="sm:text-right a4:text-right">
             <div className="inline-flex items-center gap-3 rounded-xl bg-[#FBEFE4] px-3 py-2">
               <FileText className="h-5 w-5 shrink-0 text-[#5E2D05]" />
               <div className="leading-tight">
                 <p className="text-[10px] text-[#3B2A1C]">{po ? "PO No." : "Quotation No."}</p>
-                <p className="whitespace-nowrap text-sm font-bold text-[#1F140B] sm:text-base">{q.quotation_id.split(" / ")[0]}</p>
+                <p className="whitespace-nowrap text-sm font-bold text-[#1F140B] sm:text-base a4:text-base">{q.quotation_id.split(" / ")[0]}</p>
               </div>
               <span className="h-7 w-px bg-[#9C7B5E]/60" />
               <CalendarDays className="h-5 w-5 shrink-0 text-[#5E2D05]" />
               <div className="leading-tight">
                 <p className="text-[10px] text-[#3B2A1C]">Date</p>
-                <p className="whitespace-nowrap text-sm font-bold text-[#1F140B] sm:text-base">{fmtDate(q.quotation_date)}</p>
+                <p className="whitespace-nowrap text-sm font-bold text-[#1F140B] sm:text-base a4:text-base">{fmtDate(q.quotation_date)}</p>
               </div>
             </div>
             {q.expected_delivery_date && (
@@ -679,7 +682,7 @@ const AdminQuotationPreview = () => {
         </div>
 
         {/* Party — full width so long names never squeeze anything */}
-        <section className="mx-5 mt-4 flex items-start gap-3 border-b border-[#D9B99B] pb-4 sm:mx-8">
+        <section className="mx-5 mt-4 flex items-start gap-3 border-b border-[#D9B99B] pb-4 sm:mx-8 a4:mx-8">
           <User className="mt-1 h-7 w-7 shrink-0 text-[#5E2D05]" strokeWidth={1.5} />
           <div className="min-w-0">
             <p className="text-[11px] text-[#3B2A1C]">{po ? "Worker / Supplier" : "Quotation For"}</p>
@@ -691,11 +694,11 @@ const AdminQuotationPreview = () => {
         </section>
 
         {/* Items — table on sm+, stacked cards on mobile */}
-        <section className="p-5 sm:p-8">
+        <section className="p-5 sm:p-8 a4:p-8">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[#5E2D05]">Items</h2>
 
           {/* Mobile: stacked cards */}
-          <div className="space-y-3 sm:hidden">
+          <div className="space-y-3 sm:hidden a4:hidden">
             {items.map((it, idx) => {
               const amt = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
               const photos = itemPhotoRoles(it);
@@ -798,7 +801,7 @@ const AdminQuotationPreview = () => {
           </div>
 
           {/* Desktop: table */}
-          <div className="hidden overflow-hidden rounded-lg border border-[#E6CDB5] sm:block">
+          <div className="hidden overflow-hidden rounded-lg border border-[#E6CDB5] sm:block a4:block">
             <table className="w-full text-sm">
               <thead className="bg-[#5E2D05] text-white">
                 <tr>
@@ -868,7 +871,7 @@ const AdminQuotationPreview = () => {
             Warehouse + delivery get just Advance / Balance so they can confirm
             collection without seeing item-level pricing or margins. */}
         {hasAnyPrice && !po && canSeePrices && (
-          <section className="px-5 pb-2 sm:px-8">
+          <section className="px-5 pb-2 sm:px-8 a4:px-8">
             <div className="ml-auto w-full max-w-sm overflow-hidden rounded-lg border border-[#E6CDB5] bg-[#FDF6EE] text-sm">
               <div className="flex justify-between px-4 py-2">
                 <span className="text-slate-600">Subtotal (INR)</span>
@@ -906,7 +909,7 @@ const AdminQuotationPreview = () => {
           </section>
         )}
         {!canSeePrices && !po && (
-          <section className="border-t-2 border-slate-300 bg-slate-50/70 p-5 sm:p-8">
+          <section className="border-t-2 border-slate-300 bg-slate-50/70 p-5 sm:p-8 a4:p-8">
             <div className="ml-auto w-full max-w-sm overflow-hidden rounded-md border border-slate-200 bg-white text-sm shadow-sm">
               <div className="flex justify-between border-b border-slate-100 px-4 py-2">
                 <span className="text-slate-600">Advance Received</span>
@@ -922,7 +925,7 @@ const AdminQuotationPreview = () => {
 
         {/* Notes */}
         {q.notes && (
-          <section className="border-t border-slate-200 p-5 sm:p-8">
+          <section className="border-t border-slate-200 p-5 sm:p-8 a4:p-8">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Notes</h3>
             <p className="whitespace-pre-line text-sm text-slate-700">{q.notes}</p>
           </section>
@@ -930,7 +933,7 @@ const AdminQuotationPreview = () => {
 
         {/* Bank details */}
         {!po && (
-          <section className="mx-5 mt-4 rounded-lg bg-[#FBEFE4] p-4 text-xs sm:mx-8">
+          <section className="mx-5 mt-4 rounded-lg bg-[#FBEFE4] p-4 text-xs sm:mx-8 a4:mx-8">
             <h3 className="mb-1 text-[13px] font-bold text-[#5E2D05]">Bank Details</h3>
             <p className="text-[#3B2A1C]">{BANK_DETAILS.bankName} — {BANK_DETAILS.branch}</p>
             <p className="text-[#3B2A1C]">A/C: {BANK_DETAILS.accountName}</p>
@@ -940,7 +943,7 @@ const AdminQuotationPreview = () => {
 
         {/* Terms */}
         {!po && q.terms && q.terms.trim() !== "" && (
-          <section className="mx-5 mt-4 overflow-hidden rounded-lg bg-[#FBEFE4] sm:mx-8">
+          <section className="mx-5 mt-4 overflow-hidden rounded-lg bg-[#FBEFE4] sm:mx-8 a4:mx-8">
             <h3 className="border-b border-[#E6CDB5] px-4 py-2 text-[13px] font-bold text-[#5E2D05]">Terms &amp; Conditions</h3>
             <ol className="space-y-1 px-4 py-3 text-[11.5px] leading-snug text-[#3B2A1C]">
               {q.terms.split(/\r?\n/).filter((l) => l.trim() !== "").map((line, idx) => {
@@ -957,7 +960,7 @@ const AdminQuotationPreview = () => {
         )}
 
         {!po && q.show_seal_sign && (
-          <div className="mt-4 flex justify-end px-5 sm:px-8">
+          <div className="mt-4 flex justify-end px-5 sm:px-8 a4:px-8">
             <div className="text-center">
               <img src={sealSign} alt="Hitech seal and signature" className="h-24 w-auto" />
               <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-[#5E2D05]">Authorised Signatory</p>
@@ -967,7 +970,7 @@ const AdminQuotationPreview = () => {
 
         {/* Thank you */}
         {!po && (
-          <div className="mt-5 px-5 text-right sm:px-8">
+          <div className="mt-5 px-5 text-right sm:px-8 a4:px-8">
             <p className="font-serif text-3xl italic text-[#5E2D05]">Thank You</p>
             <span className="ml-auto block h-[2px] w-28 bg-[#F2A12B]" />
             <p className="mt-1 text-[10px] font-bold tracking-[0.25em] text-[#1F140B]">FOR YOUR ENQUIRY</p>
@@ -981,6 +984,8 @@ const AdminQuotationPreview = () => {
         </footer>
         <img src={quoteFooterWave} alt="" aria-hidden="true" className="mt-2 block w-full rounded-b-lg" />
       </article>
+      </A4Sheet>
+      </div>
 
       {/* Sticky action bar */}
       <div className="sticky bottom-0 left-0 right-0 z-20 mt-4 -mx-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border">

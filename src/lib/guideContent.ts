@@ -317,7 +317,7 @@ export const CHAPTERS: GuideChapter[] = [
         audience: ["office", "admin"],
         bullets: [
           "Save — stores changes, recalculates totals.",
-          "Preview PDF — see the customer-facing document.",
+          "Preview PDF — see the customer-facing document as an A4 page, exactly as the customer sees it on the shared link.",
           "Share on WhatsApp — opens chat with PDF link to party phone.",
           "Assign Work — pick worker(s) and items to send to production.",
           "Convert (Service/Complaint) — turns a free service ticket into a paid quotation.",
@@ -853,6 +853,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Search box at the top of every page: on the website it opens the catalog with your search, inside the staff portal it opens the Staff Catalog (with MRP and where the item is). On phones, tap the search icon.",
           "Staff Catalog: office staff and warehouse can now drag items into walking order and move them to another floor, section or godown. New section button, and a 'Not placed yet' list for items with no place.",
           "Arrived message is now warmer and shorter, asks the customer to reply 1 or 2, and comes in മലയാളം or English to match how the customer writes.",
+          "Quotations now open as one clean A4 page, in the staff Preview and on the link the customer gets: header, items table with small photos, totals, bank details, terms and seal. On a phone the page shrinks to fit; tap a photo to see it bigger. The customer link has Print / Save PDF.",
         ],
       },
       {

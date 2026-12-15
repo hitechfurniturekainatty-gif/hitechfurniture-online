@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Image as ImageIcon, Phone, MapPin, CheckCircle2, X } from "lucide-react";
+import { Loader2, Image as ImageIcon, CheckCircle2, X, FileText, CalendarDays, User, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 import { Logo } from "@/components/Logo";
-import { COMPANY } from "@/lib/companyInfo";
+import { COMPANY, BANK_DETAILS } from "@/lib/companyInfo";
+import { A4Sheet } from "@/components/A4Sheet";
 import quoteHeaderArt from "@/assets/quote-header-art.jpg";
+import quoteFooterWave from "@/assets/quote-footer-wave.png";
+import sealSign from "@/assets/hitech-seal-signed.png";
 
 type Item = {
   id: string;
@@ -25,6 +28,7 @@ type Item = {
   total_price: number | null;
   fulfillment_route?: string | null;
   stock_decision?: string | null;
+  item_notes?: string | null;
 };
 
 type Quotation = {
@@ -40,6 +44,13 @@ type Quotation = {
   updated_at: string | null;
   commercial_status?: string | null;
   customer_approved_at?: string | null;
+  quotation_date?: string | null;
+  expected_delivery_date?: string | null;
+  party_address?: string | null;
+  discount_amount?: number | null;
+  gst_percent?: number | null;
+  terms?: string | null;
+  show_seal_sign?: boolean | null;
 };
 
 // Quotations still open for the customer's decision.
@@ -164,183 +175,275 @@ const SharedQuotationView = ({ hideAmounts = false }: { hideAmounts?: boolean } 
 
   const { quotation: q, items } = data;
   const shortCode = q.quotation_id.split(" / ")[0];
-  const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+  const money = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtDate = (d: string | null | undefined) =>
+    d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+  const hasAnyPrice = !hideAmounts && items.some((i) => Number(i.unit_price) > 0);
+  const subtotal = items.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0), 0);
+  const discount = Math.min(Math.max(0, Number(q.discount_amount) || 0), subtotal);
+  const taxable = Math.max(0, subtotal - discount);
+  const gstAmount = Math.round(taxable * ((q.gst_percent ?? 0) / 100) * 100) / 100;
+  const grandTotal = hasAnyPrice ? taxable + gstAmount : Number(q.total_amount) || 0;
+  const advance = Math.max(0, Number(q.advance_amount) || 0);
+  const balance = Math.max(0, grandTotal - advance);
+  const showTotals = !hideAmounts && grandTotal > 0;
+  const colSpan = hasAnyPrice ? 7 : 5;
+
+  const Thumb = ({ src, label, size = "h-16 w-16" }: { src: string; label: string; size?: string }) => (
+    <button
+      type="button"
+      aria-label={`Enlarge ${label}`}
+      onClick={() => setZoom(src)}
+      className={`${size} shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-50 print:pointer-events-none`}
+    >
+      <img src={src} alt={label} loading="lazy" className="h-full w-full object-contain" />
+    </button>
+  );
 
   return (
-    <div className="min-h-[100dvh] bg-[#FDF6EE] dark:bg-background">
-      <header className="relative overflow-hidden border-b border-[#E6CDB5] bg-white dark:bg-card">
-        <img
-          src={quoteHeaderArt}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-0 h-[96px] w-[176px] sm:h-[150px] sm:w-[275px]"
-        />
-        <div className="relative mx-auto max-w-3xl px-4 pb-4 pt-4 sm:px-6 sm:pt-5">
-          <Logo className="h-12 w-auto sm:h-14" />
-          <p className="mt-2 max-w-[60%] text-[11px] leading-snug text-[#3B2A1C]/70 sm:text-xs">
-            Edapetty, Kalpetta, Wayanad
-            <br />
-            <a href={`tel:${COMPANY.phone.split("|")[0].trim()}`} className="inline-flex min-h-[44px] items-center text-[#5E2D05]">
-              {COMPANY.phone.split("|")[0].trim()}
-            </a>
-          </p>
-        </div>
-        <div className="bg-[#5E2D05] px-4 py-2.5 text-white sm:px-6">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-            <p className="text-sm font-semibold tracking-[0.18em]">QUOTATION</p>
-            <p className="font-mono text-xs">{shortCode}</p>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-        <section aria-label="Customer" className="space-y-1">
-          <p className="text-xs uppercase tracking-wider text-[#8A4B1F]">Prepared for</p>
-          <h1 className="text-xl font-semibold text-[#1F140B] dark:text-foreground">{q.party_name ?? "—"}</h1>
-          <div className="flex flex-wrap gap-x-4 text-sm text-[#3B2A1C]/75 dark:text-muted-foreground">
-            {q.party_phone && (
-              <a href={`tel:${q.party_phone}`} className="inline-flex min-h-[44px] items-center gap-1.5 text-[#5E2D05]">
-                <Phone aria-hidden="true" className="h-4 w-4" />{q.party_phone}
-              </a>
-            )}
-            {q.party_place && (
-              <span className="inline-flex min-h-[44px] items-center gap-1.5">
-                <MapPin aria-hidden="true" className="h-4 w-4" />{q.party_place}
-              </span>
-            )}
-          </div>
-        </section>
-
-        {q.notes && (
-          <p className="whitespace-pre-line border-l-2 border-[#F2A12B] pl-3 text-sm text-[#3B2A1C] dark:text-foreground">{q.notes}</p>
-        )}
-
-        <p className="text-xs text-[#3B2A1C]/60 dark:text-muted-foreground">
-          {items.length} item{items.length === 1 ? "" : "s"} · Tap an image to enlarge
-        </p>
-
-        <div className="space-y-4">
-          {items.map((it, idx) => {
-            const sitePics = (it.site_photos ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-            const photos = itemPhotoRoles(it);
-            const main = photos.main;
-            // Delivery note: a custom item's catalog photo is not the piece being delivered.
-            const reference = hideAmounts && isCustomItem(it) ? null : photos.reference;
-            return (
-              <article key={it.id} className="overflow-hidden rounded-2xl border border-[#E6CDB5] bg-white dark:border-border dark:bg-card">
-                <div className="flex items-start justify-between gap-3 px-4 pt-4">
-                  <h2 className="text-base font-semibold leading-snug text-[#1F140B] dark:text-foreground">
-                    <span className="mr-1.5 text-[#8A4B1F]">{idx + 1}.</span>{it.description}
-                  </h2>
-                  <span className="shrink-0 rounded-full bg-[#FBEFE4] px-3 py-1 text-xs font-semibold text-[#5E2D05]">
-                    Qty {it.quantity ?? 1}
-                  </span>
+    <div className="min-h-[100dvh] bg-slate-200/80 print:bg-white">
+      <style>{`@media print { @page { size: A4; margin: 0; } html,body { background:#fff !important; } }`}</style>
+      <div className="mx-auto max-w-[850px] px-2 py-4 sm:px-6 sm:py-8 print:p-0">
+        <A4Sheet>
+          <article className="flex min-h-[1123px] flex-col">
+            {/* Header */}
+            <header className="relative overflow-hidden">
+              <img src={quoteHeaderArt} alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-[150px] w-[275px]" />
+              <div className="relative min-h-[140px] px-8 pb-3 pt-6">
+                <Logo className="h-[68px] w-auto" />
+                <div className="mt-2 text-[11.5px] font-semibold leading-snug text-[#3B2A1C]">
+                  <p>Edapetty Shopping Centre,</p>
+                  <p>Edapetty, Kalpetta, Wayanad - 673122</p>
+                  <p>Ph: {COMPANY.phone}</p>
+                  {!hideAmounts && <p>GSTIN: {COMPANY.gstin}</p>}
                 </div>
+              </div>
+            </header>
 
-                <div className="space-y-4 p-4">
-                  {main ? (
-                    <button type="button" aria-label="Enlarge item image" onClick={() => setZoom(main)} className="block w-full overflow-hidden rounded-xl bg-[#FDF6EE]">
-                      <img src={main} alt={it.description ?? ""} className="h-auto max-h-[420px] w-full object-contain" loading="lazy" />
-                    </button>
-                  ) : (
-                    <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-[#FDF6EE]">
-                      <ImageIcon aria-hidden="true" className="h-8 w-8 text-[#8A4B1F]/40" />
-                    </div>
-                  )}
-
-                  {(it.measurement || it.measurement_image_url) && (
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-[#8A4B1F]">Measurement</p>
-                      {it.measurement && <p className="mt-1 whitespace-pre-line text-sm font-medium text-[#1F140B] dark:text-foreground">{it.measurement}</p>}
-                      {it.measurement_image_url && (
-                        <button type="button" aria-label="Enlarge measurement image" onClick={() => setZoom(it.measurement_image_url!)} className="mt-2 block w-full overflow-hidden rounded-xl bg-white">
-                          <img src={it.measurement_image_url} alt="Measurement" className="h-auto w-full object-contain" loading="lazy" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {it.sketch_url && (
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-[#8A4B1F]">Sketch</p>
-                      <button type="button" aria-label="Enlarge sketch" onClick={() => setZoom(it.sketch_url!)} className="mt-2 block w-full overflow-hidden rounded-xl bg-white">
-                        <img src={it.sketch_url} alt="Sketch" className="h-auto w-full object-contain" loading="lazy" />
-                      </button>
-                    </div>
-                  )}
-
-                  {(it.catalog_text || reference) && (
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-[#8A4B1F]">Catalog reference</p>
-                      {it.catalog_text && <p className="mt-1 whitespace-pre-line text-sm text-[#3B2A1C] dark:text-foreground">{it.catalog_text}</p>}
-                      {reference && (
-                        <div className="mt-2 flex items-center gap-3">
-                          <button type="button" aria-label="Enlarge reference image" onClick={() => setZoom(reference)} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white">
-                            <img src={reference} alt="Reference" className="h-full w-full object-contain" loading="lazy" />
-                          </button>
-                          <span className="text-xs italic text-amber-700">{REFERENCE_LABEL}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {sitePics.length > 0 && (
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-[#8A4B1F]">Site photos · {sitePics.length}</p>
-                      <div className="mt-2 grid grid-cols-3 gap-2">
-                        {sitePics.map((u, k) => (
-                          <button key={k} type="button" aria-label={`Enlarge site photo ${k + 1}`} onClick={() => setZoom(u)} className="aspect-square overflow-hidden rounded-lg bg-[#FDF6EE]">
-                            <img src={u} alt={`Site ${k + 1}`} loading="lazy" className="h-full w-full object-cover" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {!hideAmounts && (it.unit_price != null || it.total_price != null) && (
-                  <div className="flex items-center justify-between border-t border-[#E6CDB5]/70 bg-[#FDF6EE] px-4 py-3 text-sm dark:border-border dark:bg-muted/30">
-                    <span className="text-[#3B2A1C]/70 dark:text-muted-foreground">{it.unit_price != null ? `${inr(it.unit_price)} each` : "Price"}</span>
-                    {it.total_price != null && <span className="font-semibold text-[#5E2D05] dark:text-foreground">{inr(it.total_price)}</span>}
+            {/* Title band, number and date */}
+            <div className="flex items-center justify-between gap-4 px-8">
+              <div
+                className="w-[280px] bg-[#5E2D05] py-2 pl-5 text-xl font-bold uppercase tracking-[0.3em] text-white"
+                style={{ clipPath: "polygon(0 0, 97% 0, 90% 100%, 0 100%)" }}
+              >
+                {hideAmounts ? "Delivery Note" : "Quotation"}
+              </div>
+              <div className="text-right">
+                <div className="inline-flex items-center gap-3 rounded-xl bg-[#FBEFE4] px-3 py-2 text-left">
+                  <FileText aria-hidden="true" className="h-5 w-5 shrink-0 text-[#5E2D05]" />
+                  <div className="leading-tight">
+                    <p className="text-[10px] text-[#3B2A1C]">Quotation No.</p>
+                    <p className="whitespace-nowrap text-base font-bold text-[#1F140B]">{shortCode}</p>
                   </div>
+                  <span className="h-7 w-px bg-[#9C7B5E]/60" />
+                  <CalendarDays aria-hidden="true" className="h-5 w-5 shrink-0 text-[#5E2D05]" />
+                  <div className="leading-tight">
+                    <p className="text-[10px] text-[#3B2A1C]">Date</p>
+                    <p className="whitespace-nowrap text-base font-bold text-[#1F140B]">{fmtDate(q.quotation_date)}</p>
+                  </div>
+                </div>
+                {q.expected_delivery_date && (
+                  <p className="mt-1 text-[11px] text-[#3B2A1C]">
+                    Delivery Date: <span className="font-bold">{fmtDate(q.expected_delivery_date)}</span>
+                  </p>
                 )}
-              </article>
-            );
-          })}
-        </div>
-
-        {!hideAmounts && (q.total_amount != null || (q.advance_amount != null && q.advance_amount > 0)) && (
-          <section aria-label="Totals" className="overflow-hidden rounded-2xl border border-[#E6CDB5] bg-white dark:border-border dark:bg-card">
-            {q.total_amount != null && (
-              <div className="flex items-center justify-between bg-[#5E2D05] px-4 py-3.5 text-white">
-                <span className="text-sm">Total Amount</span>
-                <span className="text-xl font-bold">{inr(q.total_amount)}</span>
               </div>
-            )}
-            {q.advance_amount != null && q.advance_amount > 0 && (
-              <div className="flex items-center justify-between px-4 py-3 text-sm text-[#3B2A1C] dark:text-foreground">
-                <span>Advance paid</span>
-                <span className="font-medium">{inr(q.advance_amount)}</span>
+            </div>
+
+            {/* Customer */}
+            <section aria-label="Customer" className="mx-8 mt-4 flex items-start gap-3 border-b border-[#D9B99B] pb-4">
+              <User aria-hidden="true" className="mt-1 h-7 w-7 shrink-0 text-[#5E2D05]" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-[11px] text-[#3B2A1C]">Quotation For</p>
+                <h1 className="break-words text-lg font-bold text-[#1F140B]">{q.party_name ?? "—"}</h1>
+                {q.party_place && <p className="text-sm text-[#3B2A1C]">{q.party_place}</p>}
+                {q.party_address && <p className="mt-0.5 whitespace-pre-line text-sm text-[#3B2A1C]">{q.party_address}</p>}
+                {q.party_phone && <p className="mt-0.5 text-sm text-[#3B2A1C]">Phone: {q.party_phone}</p>}
               </div>
+            </section>
+
+            {/* Items */}
+            <section aria-label="Items" className="px-8 pt-5">
+              <div className="overflow-hidden rounded-lg border border-[#E6CDB5]">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-[#5E2D05] text-white">
+                    <tr>
+                      <th className="w-10 px-2.5 py-2 text-left">No</th>
+                      <th className="px-2.5 py-2 text-left">Description</th>
+                      <th className="w-[76px] px-2.5 py-2 text-left">Image</th>
+                      <th className="w-28 px-2.5 py-2 text-left">Size</th>
+                      <th className="w-12 px-2.5 py-2 text-right">Qty</th>
+                      {hasAnyPrice && <th className="w-24 px-2.5 py-2 text-right">Rate</th>}
+                      {hasAnyPrice && <th className="w-28 px-2.5 py-2 text-right">Amount</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it, idx) => {
+                      const photos = itemPhotoRoles(it);
+                      const reference = hideAmounts && isCustomItem(it) ? null : photos.reference;
+                      const sitePics = (it.site_photos ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+                      const amt = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
+                      return (
+                        <tr key={it.id} className="break-inside-avoid border-t border-[#E6CDB5] align-top odd:bg-white even:bg-[#FDF6EE]">
+                          <td className="px-2.5 py-2.5 tabular-nums text-slate-500">{idx + 1}</td>
+                          <td className="px-2.5 py-2.5">
+                            <p className="font-semibold text-slate-900">{it.description}</p>
+                            {it.item_notes?.trim() && <p className="mt-1 whitespace-pre-line text-[11.5px] leading-snug text-slate-600">{it.item_notes}</p>}
+                            {it.catalog_text && <p className="mt-0.5 text-[11.5px] text-slate-500">Ref: {it.catalog_text}</p>}
+                            {(it.measurement_image_url || it.sketch_url || reference || sitePics.length > 0) && (
+                              <div className="mt-2 flex flex-wrap items-end gap-1.5">
+                                {it.measurement_image_url && <Thumb src={it.measurement_image_url} label="measurement" size="h-11 w-11" />}
+                                {it.sketch_url && <Thumb src={it.sketch_url} label="sketch" size="h-11 w-11" />}
+                                {sitePics.slice(0, 4).map((u, k) => <Thumb key={k} src={u} label={`site photo ${k + 1}`} size="h-11 w-11" />)}
+                                {reference && (
+                                  <span className="flex items-center gap-1">
+                                    <Thumb src={reference} label="reference" size="h-11 w-11" />
+                                    <span className="max-w-[7rem] text-[10px] italic leading-tight text-amber-700">{REFERENCE_LABEL}</span>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-2.5">
+                            {photos.main ? (
+                              <Thumb src={photos.main} label={it.description ?? "item"} />
+                            ) : (
+                              <div className="flex h-16 w-16 items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50">
+                                <ImageIcon aria-hidden="true" className="h-5 w-5 text-slate-300" />
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-pre-line px-2.5 py-2.5 text-[12px] text-slate-700">{it.measurement || "—"}</td>
+                          <td className="px-2.5 py-2.5 text-right font-medium tabular-nums">{it.quantity ?? 1}</td>
+                          {hasAnyPrice && <td className="px-2.5 py-2.5 text-right font-mono tabular-nums">{it.unit_price != null ? money(Number(it.unit_price)) : "—"}</td>}
+                          {hasAnyPrice && <td className="px-2.5 py-2.5 text-right font-mono font-semibold tabular-nums">{money(amt)}</td>}
+                        </tr>
+                      );
+                    })}
+                    {items.length === 0 && (
+                      <tr><td colSpan={colSpan} className="px-3 py-8 text-center text-slate-500">No items yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Totals */}
+            {showTotals && (
+              <section aria-label="Totals" className="mt-4 px-8">
+                <div className="ml-auto w-[330px] overflow-hidden rounded-lg border border-[#E6CDB5] bg-[#FDF6EE] text-[13px]">
+                  {hasAnyPrice && (
+                    <div className="flex justify-between px-4 py-1.5">
+                      <span className="text-slate-600">Subtotal</span>
+                      <span className="font-mono tabular-nums">{money(subtotal)}</span>
+                    </div>
+                  )}
+                  {hasAnyPrice && discount > 0 && (
+                    <div className="flex justify-between border-t border-slate-100 px-4 py-1.5">
+                      <span className="text-slate-600">Discount</span>
+                      <span className="font-mono tabular-nums text-emerald-700">− {money(discount)}</span>
+                    </div>
+                  )}
+                  {hasAnyPrice && gstAmount > 0 && (
+                    <div className="flex justify-between border-t border-slate-100 px-4 py-1.5">
+                      <span className="text-slate-600">GST {q.gst_percent}%</span>
+                      <span className="font-mono tabular-nums">{money(gstAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex items-stretch border-t border-[#E6CDB5] bg-[#FBEFE4] text-[15px] font-bold">
+                    <span className="flex-1 px-4 py-2.5 text-[#5E2D05]">Total Amount</span>
+                    <span className="flex items-center bg-[#5E2D05] px-4 font-mono tabular-nums text-white">₹{money(grandTotal)}</span>
+                  </div>
+                  {advance > 0 && (
+                    <>
+                      <div className="flex justify-between border-t border-slate-100 px-4 py-1.5">
+                        <span className="text-slate-600">Advance received</span>
+                        <span className="font-mono tabular-nums">{money(advance)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-slate-100 bg-amber-50 px-4 py-1.5 font-semibold">
+                        <span>Balance</span>
+                        <span className="font-mono tabular-nums">₹{money(balance)}</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </section>
             )}
-          </section>
-        )}
 
-        {!hideAmounts && token && (
-          <CustomerApproval
-            token={token}
-            q={q}
-            onApproved={(at) => setData((d) => (d ? { ...d, quotation: { ...d.quotation, customer_approved_at: at } } : d))}
-          />
-        )}
+            {q.notes && (
+              <section className="mx-8 mt-4">
+                <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Notes</h3>
+                <p className="whitespace-pre-line text-[12.5px] text-slate-700">{q.notes}</p>
+              </section>
+            )}
 
-        <footer className="pb-8 pt-2 text-center">
-          <p className="font-script text-lg text-[#5E2D05]" style={{ fontFamily: "'Brush Script MT', 'Segoe Script', cursive" }}>Thank You</p>
-          <p className="mt-1 text-[11px] text-[#3B2A1C]/60 dark:text-muted-foreground">
+            {!hideAmounts && (
+              <section className="mx-8 mt-4 rounded-lg bg-[#FBEFE4] px-4 py-3 text-[11.5px]">
+                <h3 className="mb-1 text-[12.5px] font-bold text-[#5E2D05]">Bank Details</h3>
+                <p className="text-[#3B2A1C]">{BANK_DETAILS.bankName} — {BANK_DETAILS.branch}</p>
+                <p className="text-[#3B2A1C]">A/C: {BANK_DETAILS.accountName}</p>
+                <p className="font-mono text-[#3B2A1C]">{BANK_DETAILS.accountNumber} · IFSC {BANK_DETAILS.ifsc}</p>
+              </section>
+            )}
+
+            {!hideAmounts && q.terms && q.terms.trim() !== "" && (
+              <section className="mx-8 mt-4 overflow-hidden rounded-lg bg-[#FBEFE4]">
+                <h3 className="border-b border-[#E6CDB5] px-4 py-1.5 text-[12.5px] font-bold text-[#5E2D05]">Terms &amp; Conditions</h3>
+                <ol className="space-y-0.5 px-4 py-2 text-[11px] leading-snug text-[#3B2A1C]">
+                  {q.terms.split(/\r?\n/).filter((l) => l.trim() !== "").map((line, idx) => {
+                    const m = line.match(/^\s*(\d+)[.)]\s*(.*)$/);
+                    return (
+                      <li key={idx} className="flex gap-2">
+                        <span className="w-5 shrink-0 font-bold text-[#5E2D05]">{m ? `${m[1]}.` : "•"}</span>
+                        <span>{m ? m[2] : line}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+
+            <div className="mt-auto">
+              <div className="mt-5 flex items-end justify-between px-8">
+                {!hideAmounts && q.show_seal_sign ? (
+                  <div className="text-center">
+                    <img src={sealSign} alt="Hitech seal and signature" className="h-20 w-auto" />
+                    <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-[#5E2D05]">Authorised Signatory</p>
+                  </div>
+                ) : <span />}
+                <div className="text-right">
+                  <p className="font-serif text-3xl italic text-[#5E2D05]">Thank You</p>
+                  <span className="ml-auto block h-[2px] w-28 bg-[#F2A12B]" />
+                  <p className="mt-1 text-[10px] font-bold tracking-[0.25em] text-[#1F140B]">{hideAmounts ? "FOR YOUR ORDER" : "FOR YOUR ENQUIRY"}</p>
+                </div>
+              </div>
+              <img src={quoteFooterWave} alt="" aria-hidden="true" className="mt-3 block w-full" />
+            </div>
+          </article>
+        </A4Sheet>
+
+        <div className="mx-auto mt-4 max-w-[794px] space-y-4 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <span>Tap a photo to see it bigger · ഫോട്ടോ തൊട്ടാൽ വലുതായി കാണാം</span>
+            <Button variant="outline" size="sm" className="h-10 bg-white" onClick={() => window.print()}>
+              <Printer aria-hidden="true" className="mr-1.5 h-4 w-4" />Print / Save PDF
+            </Button>
+          </div>
+
+          {!hideAmounts && token && (
+            <CustomerApproval
+              token={token}
+              q={q}
+              onApproved={(at) => setData((d) => (d ? { ...d, quotation: { ...d.quotation, customer_approved_at: at } } : d))}
+            />
+          )}
+
+          <p className="pb-6 text-center text-[11px] text-slate-500">
             Live document · Updated {q.updated_at ? new Date(q.updated_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"}
           </p>
-        </footer>
-      </main>
+        </div>
+      </div>
 
       {zoom && (
         <div role="dialog" aria-modal="true" aria-label="Image preview" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setZoom(null)}>
