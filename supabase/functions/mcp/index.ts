@@ -7,7 +7,7 @@ import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@0.26.3";
 
 // src/lib/mcp/tools/search-products.ts
 import { defineTool } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z } from "npm:zod@^3.25.76";
+import { z } from "npm:zod@^4.6.7";
 
 // src/lib/mcp/supabase.ts
 import { createClient } from "npm:@supabase/supabase-js@^2.103.3";
@@ -85,7 +85,7 @@ var search_products_default = defineTool({
 
 // src/lib/mcp/tools/low-stock-products.ts
 import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z as z2 } from "npm:zod@^3.25.76";
+import { z as z2 } from "npm:zod@^4.6.7";
 var low_stock_products_default = defineTool2({
   name: "low_stock_products",
   title: "Low stock products",
@@ -109,7 +109,7 @@ var low_stock_products_default = defineTool2({
 
 // src/lib/mcp/tools/list-quotations.ts
 import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z as z3 } from "npm:zod@^3.25.76";
+import { z as z3 } from "npm:zod@^4.6.7";
 var list_quotations_default = defineTool3({
   name: "list_quotations",
   title: "List quotations",
@@ -141,7 +141,7 @@ var list_quotations_default = defineTool3({
 
 // src/lib/mcp/tools/get-quotation.ts
 import { defineTool as defineTool4 } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z as z4 } from "npm:zod@^3.25.76";
+import { z as z4 } from "npm:zod@^4.6.7";
 var get_quotation_default = defineTool4({
   name: "get_quotation",
   title: "Get quotation",
@@ -170,7 +170,7 @@ var get_quotation_default = defineTool4({
 
 // src/lib/mcp/tools/list-open-enquiries.ts
 import { defineTool as defineTool5 } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z as z5 } from "npm:zod@^3.25.76";
+import { z as z5 } from "npm:zod@^4.6.7";
 var list_open_enquiries_default = defineTool5({
   name: "list_open_enquiries",
   title: "List open enquiries",
@@ -205,7 +205,7 @@ var list_open_enquiries_default = defineTool5({
 
 // src/lib/mcp/tools/resolve-enquiry.ts
 import { defineTool as defineTool6 } from "npm:@lovable.dev/mcp-js@0.26.3";
-import { z as z6 } from "npm:zod@^3.25.76";
+import { z as z6 } from "npm:zod@^4.6.7";
 var resolve_enquiry_default = defineTool6({
   name: "resolve_enquiry",
   title: "Mark enquiry resolved",
