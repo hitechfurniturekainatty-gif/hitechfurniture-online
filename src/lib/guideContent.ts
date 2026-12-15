@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.7";
+export const APP_VERSION = "2.8";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -366,6 +366,7 @@ export const CHAPTERS: GuideChapter[] = [
           "When the customer wants a price → Convert to quotation. Older leads saved as quotations are listed at the bottom of the Leads page (\"പഴയ ലീഡുകൾ\").",
           "Open the quotation → fill items, rates, GST, discount, terms. Set Ready stock / Custom for every item.",
           "Billing desk: open the quotation preview → Billing sheet. It shows the customer, each item with model code, size, quantity, rate and amount, discount, GST, advance and balance. Copy text puts it all on the clipboard to paste into the billing software. No paper slip needed.",
+          "After delivery: on the quotation preview press Feedback link and send the copied link to the customer yourself. Check Operations → Customer Feedback each day and call anyone who gave 3 stars or less.",
           "Share the live quotation link on WhatsApp. This marks it Quote Sent and schedules a follow-up call 2 days later (10:30 AM).",
           "The customer can tap Approve on the link — staff get a bell alert and a green banner on the quotation. Collect the advance, then press Confirm Order.",
           "Custom items of confirmed orders appear on 4 · Production Board under \"വർക്കറെ ഏൽപ്പിക്കാൻ ബാക്കി\" until a worker job is assigned.",
@@ -817,6 +818,15 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-8",
+        title: "v2.8 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "New customer feedback page: on the quotation preview, Feedback link copies a link for the customer. They tap 1 to 5 stars and can write a comment. 4 or 5 stars get a Google review button; 1 to 3 stars are told the office will call. Nothing is sent automatically, staff share the link themselves.",
+          "New Operations → Customer Feedback: every rating, the average, who opened Google review, and low ratings (3 stars or less) on top until someone calls and marks them Handled with a note.",
+        ],
+      },
       {
         id: "v2-7",
         title: "v2.7 — 2026-12-15",

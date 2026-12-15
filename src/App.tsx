@@ -39,6 +39,7 @@ const AdminCollections = lazy(pageLoaders.AdminCollections);
 const AdminBudgetCatalogues = lazy(pageLoaders.AdminBudgetCatalogues);
 const AdminLoadingSheet = lazy(pageLoaders.AdminLoadingSheet);
 const AdminBillingSheet = lazy(pageLoaders.AdminBillingSheet);
+const AdminFeedback = lazy(pageLoaders.AdminFeedback);
 const AdminSupplierOrders = lazy(pageLoaders.AdminSupplierOrders);
 const AdminRateCard = lazy(pageLoaders.AdminRateCard);
 const AdminCleanup = lazy(pageLoaders.AdminCleanup);
@@ -91,6 +92,7 @@ const WorkerPortal = lazy(pageLoaders.WorkerPortal);
 const WorkerJobView = lazy(pageLoaders.WorkerJobView);
 const SharedQuotationView = lazy(pageLoaders.SharedQuotationView);
 const SharedJobView = lazy(pageLoaders.SharedJobView);
+const SharedFeedback = lazy(pageLoaders.SharedFeedback);
 const DeliveryNote = lazy(pageLoaders.DeliveryNote);
 const About = lazy(pageLoaders.About);
 const FurnitureShopWayanad = lazy(pageLoaders.FurnitureShopWayanad);
@@ -158,6 +160,7 @@ const App = () => (
             <Route path="/admin/delivery/loading-sheet" element={<AdminLoadingSheet />} />
             <Route path="/admin/quotations/:id/billing" element={<OfficeStaffOnly><AdminBillingSheet /></OfficeStaffOnly>} />
             <Route path="/admin/budget-catalogues" element={<OfficeStaffOnly><AdminBudgetCatalogues /></OfficeStaffOnly>} />
+            <Route path="/admin/feedback" element={<OfficeStaffOnly><AdminFeedback /></OfficeStaffOnly>} />
             <Route path="/admin/supplier-orders" element={<OfficeStaffOnly><AdminSupplierOrders /></OfficeStaffOnly>} />
             <Route path="/admin/rate-card" element={<AdminRateCard />} />
             <Route path="/admin/cleanup" element={<OfficeStaffOnly><AdminCleanup /></OfficeStaffOnly>} />
@@ -215,6 +218,7 @@ const App = () => (
             <Route path="/s/q/:token" element={<SharedQuotationView />} />
             <Route path="/s/d/:token" element={<SharedQuotationView hideAmounts />} />
             <Route path="/s/j/:token" element={<SharedJobView />} />
+            <Route path="/s/f/:token" element={<SharedFeedback />} />
             <Route path="/delivery-note/:id" element={<DeliveryNote />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
