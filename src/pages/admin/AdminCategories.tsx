@@ -100,7 +100,7 @@ const AdminCategories = () => {
     const { error } = await supabase.from("main_categories").insert({
       name: titleCaseTrim(newMain),
       slug: slugify(newMain),
-      display_order: mainCats.length,
+      display_order: 500, // new categories sit after main furniture, before decor (drag to move)
       image_url: newMainImg[0]?.url ?? null,
     });
     setBusy(false);
