@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { productImgProps } from "@/lib/productImage";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Image as ImageIcon, CheckCircle2, X, FileText, CalendarDays, User, Printer } from "lucide-react";
@@ -197,7 +198,7 @@ const SharedQuotationView = ({ hideAmounts = false }: { hideAmounts?: boolean } 
       onClick={() => setZoom(src)}
       className={`${size} shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-50 print:pointer-events-none`}
     >
-      <img src={src} alt={label} loading="lazy" className="h-full w-full object-contain" />
+      <img {...productImgProps(src,{widths:[160,320],sizes:"96px",fallbackWidth:320})} alt={label} loading="lazy" className="h-full w-full object-contain" />
     </button>
   );
 

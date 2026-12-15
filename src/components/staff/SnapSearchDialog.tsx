@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { productImgProps } from "@/lib/productImage";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -264,7 +265,7 @@ export const SnapSearchDialog = ({
                   <div className="flex gap-3 p-3">
                     <div className="h-24 w-24 shrink-0 overflow-hidden rounded-md bg-muted">
                       {row.product.cover && (
-                        <img src={row.product.cover} alt="" className="h-full w-full object-contain" />
+                        <img {...productImgProps(row.product.cover,{widths:[160,320],sizes:"96px",fallbackWidth:240})} alt="" className="h-full w-full object-contain" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0 space-y-1">

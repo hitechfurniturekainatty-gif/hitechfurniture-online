@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { productImgProps } from "@/lib/productImage";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ const DraggableProductCard = ({ p, onPick }: { p: CatalogProduct; onPick: (p: Ca
       </button>
       <div className="h-11 w-11 shrink-0 overflow-hidden rounded bg-muted">
         {p.primary_image_url && (
-          <img src={p.primary_image_url} alt="" className="h-full w-full object-contain p-0.5" />
+          <img {...productImgProps(p.primary_image_url,{widths:[120],sizes:"44px",fallbackWidth:120})} alt="" loading="lazy" className="h-full w-full object-contain p-0.5" />
         )}
       </div>
       <button type="button" onClick={() => onPick(p)} className="min-w-0 flex-1 text-left" title="Click to add">
@@ -213,7 +214,7 @@ export const CatalogDndPanel = ({ onPick }: { onPick: (p: CatalogProduct) => voi
                   className="flex flex-col items-center gap-1.5 rounded-lg border bg-card p-2 text-center transition-smooth hover:border-primary hover:bg-muted"
                 >
                   <div className="h-14 w-14 overflow-hidden rounded bg-muted">
-                    {s.image_url && <img src={s.image_url} alt="" className="h-full w-full object-cover" />}
+                    {s.image_url && <img {...productImgProps(s.image_url,{widths:[120],sizes:"56px",fallbackWidth:120})} alt="" loading="lazy" className="h-full w-full object-cover" />}
                   </div>
                   <p className="line-clamp-2 text-xs font-medium">{s.name}</p>
                   <p className="text-[10px] text-muted-foreground">{countInSub(s.id)} items</p>
@@ -241,7 +242,7 @@ export const CatalogDndPanel = ({ onPick }: { onPick: (p: CatalogProduct) => voi
                 className="flex flex-col items-center gap-1.5 rounded-lg border bg-card p-2 text-center transition-smooth hover:border-primary hover:bg-muted"
               >
                 <div className="h-14 w-14 overflow-hidden rounded bg-muted">
-                  {m.image_url && <img src={m.image_url} alt="" className="h-full w-full object-cover" />}
+                  {m.image_url && <img {...productImgProps(m.image_url,{widths:[120],sizes:"56px",fallbackWidth:120})} alt="" loading="lazy" className="h-full w-full object-cover" />}
                 </div>
                 <p className="line-clamp-2 text-xs font-medium">{m.name}</p>
                 <p className="text-[10px] text-muted-foreground">{countInMain(m.id)} items</p>

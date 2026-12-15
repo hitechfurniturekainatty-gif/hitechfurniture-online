@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { productImgProps } from "@/lib/productImage";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -138,7 +139,7 @@ const BundleDetail = () => {
         <div className="grid gap-8 md:grid-cols-2">
           <div className="overflow-hidden rounded-2xl bg-muted">
             {b.main_image_url ? (
-              <img src={b.main_image_url} alt={b.name} className="h-full w-full object-cover" />
+              <img {...productImgProps(b.main_image_url,{widths:[640,960,1280,1600],sizes:"(max-width: 1024px) 100vw, 60vw",fallbackWidth:1280})} alt={b.name} className="h-full w-full object-cover" />
             ) : (
               <div className="flex aspect-square items-center justify-center text-muted-foreground">No image</div>
             )}
@@ -183,7 +184,7 @@ const BundleDetail = () => {
                     <div key={idx} className="rounded-md border bg-background p-1.5 text-center">
                       <div className="relative mb-1 aspect-square overflow-hidden rounded bg-muted">
                         {it.image_url ? (
-                          <img src={it.image_url} alt={it.product_name ?? ""} className="h-full w-full object-cover" loading="lazy" />
+                          <img {...productImgProps(it.image_url,{widths:[160,320],sizes:"120px",fallbackWidth:240})} alt={it.product_name ?? ""} className="h-full w-full object-cover" loading="lazy" />
                         ) : (
                           <div className="flex h-full items-center justify-center text-muted-foreground">
                             <Package className="h-4 w-4" />
