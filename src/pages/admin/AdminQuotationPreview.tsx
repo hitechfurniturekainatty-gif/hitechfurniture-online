@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ import { shareLiveLink } from "@/lib/shareLink";
 import { AttachedNotesButton } from "@/components/admin/AttachedNotesButton";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { shareFilesNative } from "@/lib/nativeShare";
-import { Share2 } from "lucide-react";
+import { ReceiptText, Share2 } from "lucide-react";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { lazyImport } from "@/lib/lazyImport";
 
@@ -1042,6 +1042,11 @@ const AdminQuotationPreview = () => {
               pdfTooltip="PDF — full quotation for customer"
               jpgTooltip="JPG — high-res images for WhatsApp"
             />
+          )}
+          {canShare && q && (
+            <Button variant="outline" asChild className="h-11 flex-1 sm:flex-initial">
+              <Link to={`/admin/quotations/${q.id}/billing`}><ReceiptText className="mr-2 h-4 w-4" />Billing sheet</Link>
+            </Button>
           )}
           {canShare && q && (
             <AttachedNotesButton quotationId={q.id} className="h-11 flex-1 sm:flex-initial" />

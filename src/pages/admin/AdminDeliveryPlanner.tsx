@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, CalendarDays, Clock3, AlertTriangle, CheckCircle2, ArrowRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarDays, Clock3, AlertTriangle, CheckCircle2, ArrowRight, Truck } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MarkDeliveredButton } from "@/components/admin/MarkDeliveredDialog";
 import { Card, CardContent } from "@/components/ui/card";
@@ -139,6 +139,8 @@ export default function AdminDeliveryPlanner() {
             <h1 className="font-display text-2xl font-bold sm:text-3xl">Delivery</h1>
             <p className="mt-1 text-sm text-muted-foreground">Delivery dates appear before confirmation. Confirm the order and check stock before dispatch.</p>
           </div>
+          <div className="flex flex-wrap gap-2">
+          <Button asChild><Link to={`/admin/delivery/loading-sheet?date=${selectedDate}`}><Truck className="mr-2 h-4 w-4" /> Loading sheet</Link></Button>
           <Button variant="outline" onClick={() => {
             const n = dateFromKey(todayKey);
             setSelectedDate(todayKey);
@@ -146,6 +148,7 @@ export default function AdminDeliveryPlanner() {
           }}>
             <CalendarDays className="mr-2 h-4 w-4" /> Today
           </Button>
+          </div>
         </div>
 
         {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}

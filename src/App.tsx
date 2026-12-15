@@ -37,6 +37,8 @@ const AdminCustomer = lazy(pageLoaders.AdminCustomer);
 const AdminSalesBoard = lazy(pageLoaders.AdminSalesBoard);
 const AdminCollections = lazy(pageLoaders.AdminCollections);
 const AdminBudgetCatalogues = lazy(pageLoaders.AdminBudgetCatalogues);
+const AdminLoadingSheet = lazy(pageLoaders.AdminLoadingSheet);
+const AdminBillingSheet = lazy(pageLoaders.AdminBillingSheet);
 const AdminSupplierOrders = lazy(pageLoaders.AdminSupplierOrders);
 const AdminRateCard = lazy(pageLoaders.AdminRateCard);
 const AdminCleanup = lazy(pageLoaders.AdminCleanup);
@@ -153,6 +155,8 @@ const App = () => (
             <Route path="/admin/customer" element={<AdminCustomer />} />
             <Route path="/admin/sales-board" element={<AdminSalesBoard />} />
             <Route path="/admin/collections" element={<AdminCollections />} />
+            <Route path="/admin/delivery/loading-sheet" element={<AdminLoadingSheet />} />
+            <Route path="/admin/quotations/:id/billing" element={<OfficeStaffOnly><AdminBillingSheet /></OfficeStaffOnly>} />
             <Route path="/admin/budget-catalogues" element={<OfficeStaffOnly><AdminBudgetCatalogues /></OfficeStaffOnly>} />
             <Route path="/admin/supplier-orders" element={<OfficeStaffOnly><AdminSupplierOrders /></OfficeStaffOnly>} />
             <Route path="/admin/rate-card" element={<AdminRateCard />} />

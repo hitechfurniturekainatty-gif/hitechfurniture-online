@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.6";
+export const APP_VERSION = "2.7";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -365,6 +365,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Customer asks for models in a budget → Operations → Budget Catalogues. Pick the category, then Share the Premium, Mid range or Budget PDF (5 models each, with price and model code). Ask the customer to reply with the model code and colour they like.",
           "When the customer wants a price → Convert to quotation. Older leads saved as quotations are listed at the bottom of the Leads page (\"പഴയ ലീഡുകൾ\").",
           "Open the quotation → fill items, rates, GST, discount, terms. Set Ready stock / Custom for every item.",
+          "Billing desk: open the quotation preview → Billing sheet. It shows the customer, each item with model code, size, quantity, rate and amount, discount, GST, advance and balance. Copy text puts it all on the clipboard to paste into the billing software. No paper slip needed.",
           "Share the live quotation link on WhatsApp. This marks it Quote Sent and schedules a follow-up call 2 days later (10:30 AM).",
           "The customer can tap Approve on the link — staff get a bell alert and a green banner on the quotation. Collect the advance, then press Confirm Order.",
           "Custom items of confirmed orders appear on 4 · Production Board under \"വർക്കറെ ഏൽപ്പിക്കാൻ ബാക്കി\" until a worker job is assigned.",
@@ -572,6 +573,23 @@ export const CHAPTERS: GuideChapter[] = [
           "Trips (My Trips) still work the same way; use whichever is easier.",
         ],
         tip: "Old orders that were already delivered but never marked: open each one from Overdue deliveries, set the real delivery date and press Mark order delivered.",
+      },
+      {
+        id: "loading-sheet",
+        title: "Morning loading sheet",
+        audience: ["admin", "office", "delivery"],
+        intro: "One page per day with every delivery, photo by photo, so the loading team knows exactly what goes in the vehicle.",
+        steps: [
+          "Open Operations → 6 · Delivery and press Loading sheet (it opens for the date selected on the calendar). Change the date at the top if needed.",
+          "Each customer shows name, phone (tap to call), place and route, the item photos with quantity and Ready / Not ready, and the balance to collect.",
+          "Rates, totals and advance are never shown here, so the sheet can be given to the loading and delivery team.",
+          "Press Print / Save PDF to print it or save it as a PDF and send it to the delivery group.",
+        ],
+        bullets: [
+          "Customers on a trip are grouped under the trip's driver in stop order; others are grouped by route.",
+          "A red 'Order not confirmed' tag means check with the office before loading.",
+          "Custom-made items show only their own photo, never the catalogue reference photo.",
+        ],
       },
       {
         id: "delivery-flow",
@@ -799,6 +817,15 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-7",
+        title: "v2.7 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "New Loading sheet (Delivery → Loading sheet): every delivery of a day with item photos, quantity, phone, route and balance to collect only. Grouped by trip driver or route. Print or save as PDF for the loading team.",
+          "New Billing sheet (quotation preview → Billing sheet): customer, model code, item, size, quantity, rate, amount, discount, GST, advance and balance on one page, with Copy text for the billing software. Office staff only.",
+        ],
+      },
       {
         id: "v2-6",
         title: "v2.6 — 2026-12-15",
