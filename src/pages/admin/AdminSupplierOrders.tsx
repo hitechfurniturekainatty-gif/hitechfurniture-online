@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { indiaDateKey } from "@/lib/deliveryPlanning";
-import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
+import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type MessageLang, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 
@@ -73,6 +73,8 @@ function SupplierOrdersPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowUp | null>(null);
   const [dayFor, setDayFor] = useState<Record<string, string>>({});
+  // Write in the language the customer writes in: Malayalam (also for Manglish) or English.
+  const [langFor, setLangFor] = useState<Record<string, MessageLang>>({});
 
   const load = async () => {
     setLoading(true);
@@ -372,7 +374,8 @@ function SupplierOrdersPage() {
               : arrived.map(({ qid, rows, q, stillOut }) => {
                 const day = dayFor[qid] ?? q?.expected_delivery_date ?? addDays(today, 1);
                 const safeDay = day < today ? today : day;
-                const msg = arrivedMessage(q?.party_name ?? null, rows.map(orderWhat), safeDay, today);
+                const lang = langFor[qid] ?? "ml";
+                const msg = arrivedMessage(q?.party_name ?? null, rows.map(orderWhat), safeDay, today, lang);
                 const phone = indianPhone(q?.party_phone);
                 return (
                   <div key={qid} className="rounded-xl border border-emerald-300 bg-card p-3">
@@ -401,6 +404,13 @@ function SupplierOrdersPage() {
                           <Button type="button" size="sm" variant={safeDay === today ? "default" : "outline"} className="h-9" onClick={() => setDayFor((m) => ({ ...m, [qid]: today }))}>Today</Button>
                           <Button type="button" size="sm" variant={safeDay === addDays(today, 1) ? "default" : "outline"} className="h-9" onClick={() => setDayFor((m) => ({ ...m, [qid]: addDays(today, 1) }))}>Tomorrow</Button>
                           <Input id={`day-${qid}`} type="date" min={today} className="h-9 w-40" value={safeDay} onChange={(e) => e.target.value && setDayFor((m) => ({ ...m, [qid]: e.target.value }))} />
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium">Customer writes in</p>
+                        <div className="mt-1 flex gap-1">
+                          <Button type="button" size="sm" variant={lang === "ml" ? "default" : "outline"} className="h-9" onClick={() => setLangFor((m) => ({ ...m, [qid]: "ml" }))}>മലയാളം</Button>
+                          <Button type="button" size="sm" variant={lang === "en" ? "default" : "outline"} className="h-9" onClick={() => setLangFor((m) => ({ ...m, [qid]: "en" }))}>English</Button>
                         </div>
                       </div>
                     </div>

@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.10";
+export const APP_VERSION = "2.11";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -385,6 +385,23 @@ export const CHAPTERS: GuideChapter[] = [
         ],
       },
       {
+        id: "order-board",
+        title: "Order Board: every open order on one page",
+        audience: ["admin", "office"],
+        intro: "Order Board (right under Overview) shows every open order and quotation grouped by salesman, so nobody has to open each quotation to know what is pending.",
+        steps: [
+          "The four tiles on top: orders whose delivery date has passed, orders going out this week, items still to come (with how many are late at a creditor), and the balance customers still owe.",
+          "Below, each salesman has a block. Each customer row shows the delivery date (red when passed), the balance to collect, and a chip for every item.",
+          "Chip colours: green = in stock, arrived or made; blue = with a creditor and the promised date; red = creditor late; amber = custom item not ordered from anyone yet; grey = delivered.",
+          "Pick a salesman from the list on the right to see only theirs. Orders shows confirmed orders only; 'Quotes, no advance yet' shows the rest.",
+          "Tap the customer name to open the quotation. 'Open in Supplier Orders' takes you to that order's creditor pieces.",
+        ],
+        bullets: [
+          "The page only reads; it changes nothing. Balances come from Receivables when the order has an entry there, otherwise total minus advance.",
+          "Cost price is never shown here.",
+        ],
+      },
+      {
         id: "supplier-orders",
         title: "Supplier Orders: custom items and stock purchases",
         audience: ["admin", "office"],
@@ -395,7 +412,7 @@ export const CHAPTERS: GuideChapter[] = [
           "The item moves to 'Waiting'. Late ones turn red with the number of days late.",
           "After each call press Followed up: pick where it is (Given, In work, Ready at creditor), change the promised date if they gave a new one, note what they said and pick the next call day.",
           "'By creditor' is the call list: one card per creditor with Call today, late pieces and Copy list to paste to them.",
-          "When the piece reaches the shop, press Received. It moves to 'Arrived': pick the delivery day, open the message in WhatsApp or copy it, send it yourself, then tap Customer told. A wrong entry: Cancel.",
+          "When the piece reaches the shop, press Received. It moves to 'Arrived': pick the delivery day, and pick മലയാളം or English to match how the customer writes (Manglish counts as Malayalam). The message is short and warm and asks the customer to reply 1 (deliver) or 2 (another day). Open it in WhatsApp or copy it, send it yourself, then tap Customer told. A wrong entry: Cancel.",
           "For a stock purchase (no customer), use New supplier order, or the Order button on Inventory → Reorder Report.",
         ],
         bullets: [
@@ -820,6 +837,15 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-11",
+        title: "v2.11 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "New Order Board under Overview: every open order by salesman, with items still to come, creditor pieces, delivery dates and balances on one page.",
+          "Arrived message is now warmer and shorter, asks the customer to reply 1 or 2, and comes in മലയാളം or English to match how the customer writes.",
+        ],
+      },
       {
         id: "v2-10",
         title: "v2.10 — 2026-12-15",

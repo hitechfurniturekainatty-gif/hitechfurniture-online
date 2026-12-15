@@ -78,17 +78,46 @@ export function deliveryDayWords(day: string, today: string): string {
   return `${shortDate(day)}-ന്`;
 }
 
+/** English words for the delivery day: today / tomorrow / "on 18 Dec". */
+export function deliveryDayWordsEn(day: string, today: string): string {
+  const d = daysBetween(today, day);
+  if (d === 0) return "today";
+  if (d === 1) return "tomorrow";
+  return `on ${shortDate(day)}`;
+}
+
+export type MessageLang = "ml" | "en";
+
 /**
  * Message staff send the customer themselves once a custom piece reaches the shop.
- * Nothing sends it automatically.
+ * Warm and short, with two numbered answers so the customer only has to reply 1 or 2.
+ * Staff pick Malayalam or English to match how the customer writes. Nothing sends it
+ * automatically.
  */
-export function arrivedMessage(customer: string | null, items: string[], day: string, today: string): string {
+export function arrivedMessage(customer: string | null, items: string[], day: string, today: string, lang: MessageLang = "ml"): string {
   const name = (customer ?? "").trim();
   // "CUSTOM - Table" is the office's own label; the customer just reads "Table".
   const clean = items.map((t) => t.replace(/^\s*custom\s*[-–:]?\s*/i, "").trim() || t.trim());
+  if (lang === "en") {
+    const what = clean.length === 1 ? `your ${clean[0]} is` : `your ${clean.length} items (${clean.join(", ")}) are`;
+    return [
+      `Hello${name ? ` ${name}` : ""}, warm greetings from Hitech Furniture.`,
+      `Good news: ${what} ready and waiting at our shop.`,
+      `We would like to deliver it ${deliveryDayWordsEn(day, today)}. Does that suit you?`,
+      "1 - Yes, please deliver",
+      "2 - Another day, please",
+      "Just reply 1 or 2. Thank you for choosing us!",
+    ].join("\n");
+  }
   const what = clean.length === 1 ? clean[0] : `${clean.length} സാധനങ്ങൾ (${clean.join(", ")})`;
-  return `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്നാണ്. നിങ്ങൾ order ചെയ്ത ${what} ഷോപ്പിൽ എത്തിയിട്ടുണ്ട്. `
-    + `${deliveryDayWords(day, today)} ഡെലിവറി ചെയ്യാം. ആ ദിവസം പറ്റില്ലെങ്കിൽ ഈ നമ്പറിൽ അറിയിക്കുക. നന്ദി.`;
+  return [
+    `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്ന് സ്നേഹപൂർവ്വം.`,
+    `നിങ്ങൾ order ചെയ്ത ${what} റെഡിയായി ഷോപ്പിൽ എത്തിയിട്ടുണ്ട്.`,
+    `${deliveryDayWords(day, today)} delivery ചെയ്യാമെന്ന് കരുതുന്നു. ആ ദിവസം സൗകര്യമാണോ?`,
+    "1 - ശരി, കൊണ്ടുവന്നോളൂ",
+    "2 - വേറെ ദിവസം മതി",
+    "1 or 2 എന്ന് reply ചെയ്താൽ മതി. ഞങ്ങളെ വിശ്വസിച്ചതിന് ഒരുപാട് നന്ദി.",
+  ].join("\n");
 }
 
 /** Plain list staff can paste to a creditor to ask where each piece stands. */

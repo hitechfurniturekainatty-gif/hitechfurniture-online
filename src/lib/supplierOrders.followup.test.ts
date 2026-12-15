@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivedMessage, creditorListText, deliveryDayWords, indianPhone } from "./supplierOrders";
+import { arrivedMessage, creditorListText, deliveryDayWords, deliveryDayWordsEn, indianPhone } from "./supplierOrders";
 
 describe("creditor follow-up helpers", () => {
   it("normalises Indian phones", () => {
@@ -28,5 +28,16 @@ describe("creditor follow-up helpers", () => {
   it("lists pending pieces for a creditor", () => {
     const t = creditorListText("Ravi", [{ what: "Cot", qty: 1, expected_on: "2026-12-20" }]);
     expect(t).toContain("1. Cot × 1 (പറഞ്ഞ തീയതി 20 Dec)");
+  });
+});
+
+describe("arrived message in English", () => {
+  it("matches a customer who writes English", () => {
+    const m = arrivedMessage("Jhoney", ["CUSTOM - Cot"], "2026-12-16", "2026-12-15", "en");
+    expect(m).toContain("Hello Jhoney");
+    expect(m).toContain("your Cot is ready");
+    expect(m).toContain("deliver it tomorrow");
+    expect(m).toContain("1 - Yes, please deliver");
+    expect(deliveryDayWordsEn("2026-12-18", "2026-12-15")).toBe("on 18 Dec");
   });
 });
