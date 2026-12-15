@@ -84,7 +84,9 @@ export function deliveryDayWords(day: string, today: string): string {
  */
 export function arrivedMessage(customer: string | null, items: string[], day: string, today: string): string {
   const name = (customer ?? "").trim();
-  const what = items.length === 1 ? items[0] : `${items.length} സാധനങ്ങൾ (${items.join(", ")})`;
+  // "CUSTOM - Table" is the office's own label; the customer just reads "Table".
+  const clean = items.map((t) => t.replace(/^\s*custom\s*[-–:]?\s*/i, "").trim() || t.trim());
+  const what = clean.length === 1 ? clean[0] : `${clean.length} സാധനങ്ങൾ (${clean.join(", ")})`;
   return `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്നാണ്. നിങ്ങൾ order ചെയ്ത ${what} ഷോപ്പിൽ എത്തിയിട്ടുണ്ട്. `
     + `${deliveryDayWords(day, today)} ഡെലിവറി ചെയ്യാം. ആ ദിവസം പറ്റില്ലെങ്കിൽ ഈ നമ്പറിൽ അറിയിക്കുക. നന്ദി.`;
 }

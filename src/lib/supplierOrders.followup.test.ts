@@ -20,6 +20,11 @@ describe("creditor follow-up helpers", () => {
     expect(m).toContain("നാളെ");
     expect(m).not.toMatch(/₹|Rs/);
   });
+  it("drops the CUSTOM label for the customer", () => {
+    const m = arrivedMessage("A", ["CUSTOM- Table", "CUSTOM – Sofa"], "2026-12-15", "2026-12-15");
+    expect(m).toContain("2 സാധനങ്ങൾ (Table, Sofa)");
+    expect(m).not.toMatch(/CUSTOM/);
+  });
   it("lists pending pieces for a creditor", () => {
     const t = creditorListText("Ravi", [{ what: "Cot", qty: 1, expected_on: "2026-12-20" }]);
     expect(t).toContain("1. Cot × 1 (പറഞ്ഞ തീയതി 20 Dec)");
