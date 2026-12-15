@@ -855,6 +855,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Arrived message is now warmer and shorter, asks the customer to reply 1 or 2, and comes in മലയാളം or English to match how the customer writes.",
           "Products page has a Needs details strip: No photo, No MRP, No sub-category, Not placed on a floor, No size, No material, No colour, each with a count. Tap one to list those products, open each and fill it in. Products from Output Books come with only name, code and MRP, so this is the to-do list. Nothing is hidden or removed.",
           "Quotations now open as one clean A4 page, in the staff Preview and on the link the customer gets: header, items table with small photos, totals, bank details, terms and seal. On a phone the page shrinks to fit; tap a photo to see it bigger. The customer link has Print / Save PDF.",
+          "New Offers & Ads page (Sales menu): make an offer card with a title, short line, badge, photo, dates and a button that opens a catalog search or your own link. It shows on the website Home page and/or Catalog only when switched On and inside its dates. A new offer starts Off, and Turn off hides it without deleting.",
         ],
       },
       {

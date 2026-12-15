@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { catalogSearchLink, offerState, safeOfferLink } from "./offers";
+
+describe("offers", () => {
+  const today = "2026-12-15";
+  it("works out where an offer stands", () => {
+    expect(offerState({ is_active: false, starts_on: null, ends_on: null }, today)).toBe("off");
+    expect(offerState({ is_active: true, starts_on: null, ends_on: null }, today)).toBe("live");
+    expect(offerState({ is_active: true, starts_on: "2026-12-15", ends_on: "2026-12-15" }, today)).toBe("live");
+    expect(offerState({ is_active: true, starts_on: "2026-12-20", ends_on: null }, today)).toBe("scheduled");
+    expect(offerState({ is_active: true, starts_on: null, ends_on: "2026-12-14" }, today)).toBe("ended");
+  });
+  it("builds a catalog search link", () => {
+    expect(catalogSearchLink(" sofa set ")).toBe("/catalog?q=sofa%20set");
+    expect(catalogSearchLink("")).toBe("");
+  });
+  it("keeps only site or https links", () => {
+    expect(safeOfferLink("/catalog?q=sofa")).toBe("/catalog?q=sofa");
+    expect(safeOfferLink("https://wa.me/919895134482")).toBe("https://wa.me/919895134482");
+    expect(safeOfferLink("javascript:alert(1)")).toBeNull();
+    expect(safeOfferLink("//evil.example")).toBeNull();
+    expect(safeOfferLink("http://x.com")).toBeNull();
+    expect(safeOfferLink("")).toBeNull();
+  });
+});

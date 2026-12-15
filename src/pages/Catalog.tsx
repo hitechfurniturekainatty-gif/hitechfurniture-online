@@ -1,3 +1,4 @@
+import { OffersStrip } from "@/components/OffersStrip";
 import { fetchCategoriesInStock, type StockMap } from "@/lib/categoriesInStock";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -276,6 +277,7 @@ const Catalog = () => {
         jsonLd={LOCAL_BUSINESS_JSONLD}
       />
       <SiteHeader />
+      <OffersStrip where="catalog" className="pt-3" />
 
       <section className="border-b border-border bg-gradient-to-br from-muted/55 via-background to-primary/5">
         <div className="container-page py-12 md:py-16">

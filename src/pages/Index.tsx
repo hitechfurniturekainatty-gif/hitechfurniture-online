@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Copy, Check, QrCode, Star, MapPin, Phone, ClipboardList, Sparkles } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { SectionSlideshow } from "@/components/SectionSlideshow";
+import { OffersStrip } from "@/components/OffersStrip";
 import { LuxuryScrollHero, TrustStrip, ShopByRoom, InteriorIntro } from "@/components/LuxuryScrollHero";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
 import { blockText, type BlockId } from "@/lib/homeLayout";
@@ -358,6 +359,7 @@ const Index = () => {
       />
       <SiteHeader />
       <SectionStyleWrap style={layout.styles?.hero}><LuxuryScrollHero layout={layout} slides={slides} settings={settings} /></SectionStyleWrap>
+      <OffersStrip where="home" className="py-4" />
 
       {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => <SectionStyleWrap key={id} style={layout.styles?.[id]}>{renderBlock(id)}</SectionStyleWrap>)}
 
