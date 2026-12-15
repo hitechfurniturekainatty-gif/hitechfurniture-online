@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.9";
+export const APP_VERSION = "2.10";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -390,10 +390,12 @@ export const CHAPTERS: GuideChapter[] = [
         audience: ["admin", "office"],
         intro: "Every custom piece we get made by a supplier, and every stock purchase, is written here with the date the supplier promised. Nothing is forgotten and nothing is bought twice.",
         steps: [
-          "Open Operations → Supplier Orders. The 'Not ordered yet' tab lists custom items on confirmed orders that nobody has ordered.",
-          "When you order an item, press 'Ordered from…', type the supplier, the order date and the date the supplier promised (+7 / +15 / +30 buttons help), and Save.",
+          "Open Orders & Delivery → Supplier Orders. The 'Not ordered yet' tab lists custom items on confirmed orders that nobody has ordered.",
+          "When you give an item to a creditor, press 'Ordered from…', type the creditor, their phone, the date given and the date they promised (+7 / +15 / +30 buttons help), and Save. The first call date is set two days before the promised date.",
           "The item moves to 'Waiting'. Late ones turn red with the number of days late.",
-          "When the piece arrives, press Received, then plan the customer's delivery. If the supplier gives a new date, pick it and press New date. A wrong entry: Cancel.",
+          "After each call press Followed up: pick where it is (Given, In work, Ready at creditor), change the promised date if they gave a new one, note what they said and pick the next call day.",
+          "'By creditor' is the call list: one card per creditor with Call today, late pieces and Copy list to paste to them.",
+          "When the piece reaches the shop, press Received. It moves to 'Arrived': pick the delivery day, open the message in WhatsApp or copy it, send it yourself, then tap Customer told. A wrong entry: Cancel.",
           "For a stock purchase (no customer), use New supplier order, or the Order button on Inventory → Reorder Report.",
         ],
         bullets: [
@@ -818,6 +820,17 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-10",
+        title: "v2.10 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "Supplier Orders now follows custom pieces given to creditors: where each one is (Given, In work, Ready at creditor), the creditor's phone, the last call and what they said, and the next call date.",
+          "New By creditor tab: one card per creditor with pending pieces, late ones and Call today, plus Copy list to paste to the creditor.",
+          "New Arrived tab: once a piece is received, pick the delivery day and the customer message is ready. Open in WhatsApp or Copy, you press send, then tap Customer told. Nothing goes to customers by itself.",
+          "Daily 10 AM alert lists the creditors to call today.",
+        ],
+      },
       {
         id: "v2-9",
         title: "v2.9 — 2026-12-15",

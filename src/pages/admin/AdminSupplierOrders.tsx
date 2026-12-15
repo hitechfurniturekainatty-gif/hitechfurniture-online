@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Clock3, Loader2, PackagePlus, RefreshCw, Truck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, Copy, Loader2, MessageCircle, PackagePlus, Phone, PhoneCall, RefreshCw, Truck, XCircle } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,15 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { indiaDateKey } from "@/lib/deliveryPlanning";
-import { addDays, lateness, type SupplierOrderStatus } from "@/lib/supplierOrders";
+import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
+import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 
 // Supplier Orders: every custom piece (and stock purchase) ordered from a supplier, with the
 // date the supplier promised. "Not ordered yet" lists confirmed custom items nobody has
-// ordered. A daily 10 AM check alerts the office about late orders.
+// ordered. A daily 10 AM check alerts the office about late orders and about creditor
+// follow-ups due. "By creditor" is the call list; "Arrived" is where staff pick a delivery
+// day and tell the customer themselves (WhatsApp opens with the text, staff press send).
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tables are newer than the generated types
 const db = supabase as any;
@@ -29,14 +32,18 @@ type Order = {
   id: string; quotation_id: string | null; quotation_item_id: string | null; product_id: string | null;
   supplier_name: string; item_text: string | null; qty: number; ordered_on: string; expected_on: string;
   status: SupplierOrderStatus; received_on: string | null; note: string | null; created_at: string;
-  quotations: { quotation_id: string | null; party_name: string | null; party_place: string | null } | null;
+  progress: SupplierProgress; supplier_phone: string | null; last_followup_on: string | null; followup_note: string | null;
+  next_followup_on: string | null; planned_delivery_on: string | null; customer_told_at: string | null;
+  quotations: { quotation_id: string | null; party_name: string | null; party_place: string | null; party_phone: string | null; expected_delivery_date: string | null } | null;
   quotation_items: { description: string | null; item_image_url: string | null; catalog_image_url: string | null; sketch_url: string | null; fulfillment_route?: string | null; stock_decision?: string | null } | null;
   products: { product_name: string | null; primary_image_url: string | null } | null;
 };
 type Draft = {
   quotation_id: string | null; quotation_item_id: string | null; product_id: string | null;
-  title: string; item_text: string; qty: string; supplier: string; ordered_on: string; expected_on: string; note: string;
+  title: string; item_text: string; qty: string; supplier: string; phone: string; ordered_on: string; expected_on: string; note: string;
 };
+type FollowUp = { order: Order; progress: SupplierProgress; expected_on: string; note: string; next: string };
+type Tab = "todo" | "waiting" | "creditor" | "arrived" | "done";
 
 const fmt = (d: string | null) => d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—";
 const orderWhat = (o: Order) => o.item_text || o.quotation_items?.description || o.products?.product_name || "Item";
@@ -57,13 +64,15 @@ function SupplierOrdersPage() {
   const [params, setParams] = useSearchParams();
   const onlyQuote = params.get("q");
   const today = indiaDateKey();
-  const [tab, setTab] = useState<"todo" | "waiting" | "done">(params.get("tab") === "waiting" ? "waiting" : "todo");
+  const startTab = params.get("tab");
+  const [tab, setTab] = useState<Tab>(startTab === "waiting" || startTab === "creditor" || startTab === "arrived" || startTab === "done" ? startTab : "todo");
   const [loading, setLoading] = useState(true);
   const [todo, setTodo] = useState<NotOrdered[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [newDate, setNewDate] = useState<Record<string, string>>({});
+  const [follow, setFollow] = useState<FollowUp | null>(null);
+  const [dayFor, setDayFor] = useState<Record<string, string>>({});
 
   const load = async () => {
     setLoading(true);
@@ -71,8 +80,8 @@ function SupplierOrdersPage() {
     const [a, b] = await Promise.all([
       db.rpc("custom_items_not_ordered"),
       db.from("supplier_orders")
-        .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,quotations(quotation_id,party_name,party_place),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
-        .or(`status.eq.ordered,updated_at.gte.${since}`)
+        .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,progress,supplier_phone,last_followup_on,followup_note,next_followup_on,planned_delivery_on,customer_told_at,quotations(quotation_id,party_name,party_place,party_phone,expected_delivery_date),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
+        .or(`status.eq.ordered,updated_at.gte.${since},and(status.eq.received,customer_told_at.is.null,quotation_id.not.is.null)`)
         .order("expected_on", { ascending: true }).limit(500),
     ]);
     if (a.error) toast.error(a.error.message); else setTodo(a.data ?? []);
@@ -89,7 +98,7 @@ function SupplierOrdersPage() {
       const { data } = await db.from("products").select("id,product_name,product_code").eq("id", productId).maybeSingle();
       if (data) setDraft({ quotation_id: null, quotation_item_id: null, product_id: data.id, title: `Stock purchase · ${data.product_name}`,
         item_text: `${data.product_name}${data.product_code ? ` (${data.product_code})` : ""}`, qty: params.get("qty") || "1",
-        supplier: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
+        supplier: "", phone: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
       const next = new URLSearchParams(params); next.delete("product"); next.delete("qty"); setParams(next, { replace: true });
     })();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,19 +107,47 @@ function SupplierOrdersPage() {
   const inQuote = <T extends { quotation_id: string | null }>(rows: T[]) => onlyQuote ? rows.filter((r) => r.quotation_id === onlyQuote) : rows;
   const todoRows = inQuote(todo);
   const waiting = inQuote(orders.filter((o) => o.status === "ordered"));
-  const done = inQuote(orders.filter((o) => o.status !== "ordered")).sort((x, y) => (y.received_on ?? y.created_at).localeCompare(x.received_on ?? x.created_at));
+  const arrivedRows = inQuote(orders.filter((o) => o.status === "received" && !!o.quotation_id && !o.customer_told_at));
+  const done = inQuote(orders.filter((o) => o.status !== "ordered" && !(o.status === "received" && o.quotation_id && !o.customer_told_at)))
+    .sort((x, y) => (y.received_on ?? y.created_at).localeCompare(x.received_on ?? x.created_at));
   const late = waiting.filter((o) => o.expected_on < today).length;
+  const callDue = (o: Order) => o.expected_on <= today || (!!o.next_followup_on && o.next_followup_on <= today);
+  const phoneOf = useMemo(() => {
+    const m: Record<string, string> = {};
+    [...orders].sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach((o) => { if (o.supplier_phone) m[o.supplier_name.trim().toLowerCase()] = o.supplier_phone; });
+    return m;
+  }, [orders]);
+  const byCreditor = (() => {
+    const g = new Map<string, Order[]>();
+    waiting.forEach((o) => { const k = o.supplier_name.trim(); g.set(k, [...(g.get(k) ?? []), o]); });
+    return Array.from(g.entries()).map(([name, rows]) => ({
+      name, rows, phone: phoneOf[name.toLowerCase()] ?? null,
+      late: rows.filter((o) => o.expected_on < today).length,
+      due: rows.filter(callDue).length,
+      ready: rows.filter((o) => o.progress === "ready").length,
+    })).sort((a, b) => b.due - a.due || b.late - a.late || a.name.localeCompare(b.name));
+  })();
+  const callsDue = byCreditor.filter((c) => c.due > 0).length;
+  // Arrived pieces grouped by customer order, with what is still at a creditor for that order.
+  const arrived = (() => {
+    const g = new Map<string, Order[]>();
+    arrivedRows.forEach((o) => g.set(o.quotation_id!, [...(g.get(o.quotation_id!) ?? []), o]));
+    return Array.from(g.entries()).map(([qid, rows]) => ({
+      qid, rows, q: rows[0].quotations,
+      stillOut: orders.filter((o) => o.quotation_id === qid && o.status === "ordered"),
+    }));
+  })();
 
   const startFromItem = (r: NotOrdered) => setDraft({
     quotation_id: r.quotation_id, quotation_item_id: r.item_id, product_id: null,
     title: `${r.party_name ?? "Customer"}${r.quotation_code ? ` · ${r.quotation_code}` : ""}`,
-    item_text: "", qty: String(Number(r.quantity) || 1), supplier: "", ordered_on: today,
+    item_text: "", qty: String(Number(r.quantity) || 1), supplier: "", phone: "", ordered_on: today,
     // Default: two days before the customer's delivery date, else one week.
     expected_on: r.expected_delivery_date && addDays(r.expected_delivery_date, -2) > today ? addDays(r.expected_delivery_date, -2) : addDays(today, 7),
     note: "",
   });
   const startBlank = () => setDraft({ quotation_id: null, quotation_item_id: null, product_id: null, title: "Stock purchase / other", item_text: "",
-    qty: "1", supplier: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
+    qty: "1", supplier: "", phone: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
 
   const save = async () => {
     if (!draft) return;
@@ -124,6 +161,9 @@ function SupplierOrdersPage() {
       quotation_id: draft.quotation_id, quotation_item_id: draft.quotation_item_id, product_id: draft.product_id,
       supplier_name: draft.supplier.trim(), item_text: draft.item_text.trim() || null, qty: Number(draft.qty),
       ordered_on: draft.ordered_on, expected_on: draft.expected_on, note: draft.note.trim() || null,
+      supplier_phone: draft.phone.trim() || phoneOf[draft.supplier.trim().toLowerCase()] || null,
+      // First chase two days before the promised date (or on it, for short promises).
+      next_followup_on: addDays(draft.expected_on, -2) > draft.ordered_on ? addDays(draft.expected_on, -2) : draft.expected_on,
     });
     setBusy(null);
     if (error) return toast.error(error.message);
@@ -131,12 +171,45 @@ function SupplierOrdersPage() {
     setDraft(null); setTab("waiting"); void load();
   };
 
-  const update = async (o: Order, patch: Partial<Pick<Order, "status" | "expected_on">>, ok: string) => {
+  const update = async (o: Order, patch: Partial<Pick<Order, "status" | "expected_on" | "progress">>, ok: string) => {
     setBusy(o.id);
     const { error } = await db.from("supplier_orders").update(patch).eq("id", o.id);
     setBusy(null);
     if (error) return toast.error(error.message);
     toast.success(ok); void load();
+  };
+
+  const saveFollowUp = async () => {
+    if (!follow) return;
+    const o = follow.order;
+    if (follow.expected_on < o.ordered_on) return toast.error("വരേണ്ട തീയതി order തീയതിക്ക് മുമ്പാകരുത്");
+    setBusy(o.id);
+    const { error } = await db.from("supplier_orders").update({
+      progress: follow.progress, expected_on: follow.expected_on, followup_note: follow.note.trim() || null,
+      last_followup_on: today, next_followup_on: follow.next || null,
+    }).eq("id", o.id);
+    setBusy(null);
+    if (error) return toast.error(error.message);
+    toast.success(follow.next ? `Saved. അടുത്ത call ${fmt(follow.next)}.` : "Saved.");
+    setFollow(null); void load();
+  };
+
+  const openFollow = (o: Order) => setFollow({
+    order: o, progress: o.progress ?? "given", expected_on: o.expected_on, note: o.followup_note ?? "",
+    next: addDays(today, o.progress === "ready" ? 1 : 2),
+  });
+
+  const copy = async (text: string, ok: string) => {
+    try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("Copy ചെയ്യാൻ പറ്റിയില്ല"); }
+  };
+
+  const markTold = async (rows: Order[], day: string) => {
+    setBusy(rows[0].id);
+    const { error } = await db.from("supplier_orders").update({ customer_told_at: new Date().toISOString(), planned_delivery_on: day })
+      .in("id", rows.map((r) => r.id));
+    setBusy(null);
+    if (error) return toast.error(error.message);
+    toast.success(`Saved. ${fmt(day)} delivery, Delivery page-ൽ plan ചെയ്യുക.`); void load();
   };
 
   return (
@@ -148,7 +221,7 @@ function SupplierOrdersPage() {
             <div>
               <h1 className="font-display text-2xl sm:text-3xl">Supplier Orders</h1>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Custom item supplier-ന് order ചെയ്താൽ ഇവിടെ എഴുതുക: ആർക്ക്, എന്ന്, എന്ന് വരും. തീയതി കഴിഞ്ഞാൽ രാവിലെ 10-ന് alert വരും.
+                Custom item creditor-ന് കൊടുത്താൽ ഇവിടെ എഴുതുക: ആർക്ക്, എന്ന്, എന്ന് റെഡിയാകും. Call ചെയ്യേണ്ട ദിവസവും തീയതി കഴിഞ്ഞതും രാവിലെ 10-ന് alert ആയി വരും.
               </p>
             </div>
           </div>
@@ -165,23 +238,28 @@ function SupplierOrdersPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <button type="button" onClick={() => setTab("todo")} className={`rounded-xl border p-3 text-left ${todoRows.length ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/20" : ""}`}>
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Not ordered yet</p><p className="mt-1 text-2xl font-semibold">{todoRows.length}</p>
           </button>
           <button type="button" onClick={() => setTab("waiting")} className="rounded-xl border p-3 text-left">
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Waiting from supplier</p><p className="mt-1 text-2xl font-semibold">{waiting.length}</p>
           </button>
-          <button type="button" onClick={() => setTab("waiting")} className={`rounded-xl border p-3 text-left ${late ? "border-destructive/30 bg-destructive/10" : ""}`}>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Late</p><p className="mt-1 text-2xl font-semibold">{late}</p>
+          <button type="button" onClick={() => setTab("creditor")} className={`rounded-xl border p-3 text-left ${late || callsDue ? "border-destructive/30 bg-destructive/10" : ""}`}>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Late · calls due</p><p className="mt-1 text-2xl font-semibold">{late} · {callsDue}</p>
+          </button>
+          <button type="button" onClick={() => setTab("arrived")} className={`rounded-xl border p-3 text-left ${arrived.length ? "border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Arrived, tell customer</p><p className="mt-1 text-2xl font-semibold">{arrived.length}</p>
           </button>
         </div>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-          <TabsList>
+          <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="todo">Not ordered yet ({todoRows.length})</TabsTrigger>
             <TabsTrigger value="waiting">Waiting ({waiting.length})</TabsTrigger>
-            <TabsTrigger value="done">Received ({done.length})</TabsTrigger>
+            <TabsTrigger value="creditor">By creditor ({byCreditor.length})</TabsTrigger>
+            <TabsTrigger value="arrived">Arrived ({arrived.length})</TabsTrigger>
+            <TabsTrigger value="done">Done ({done.length})</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -221,12 +299,14 @@ function SupplierOrdersPage() {
                           {o.quotation_id ? <> · for <Link to={`/admin/quotations/${o.quotation_id}`} className="text-primary hover:underline">{o.quotations?.party_name ?? "customer"}</Link></> : " · stock"}
                         </p>
                         {o.note && <p className="truncate text-xs text-muted-foreground">{o.note}</p>}
+                        <FollowLine o={o} today={today} />
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="text-sm font-medium">{fmt(o.expected_on)}</p>
                         <Badge variant={lt.kind === "late" ? "destructive" : "secondary"} className="mt-1">
                           {lt.kind === "late" ? <AlertTriangle className="mr-1 h-3 w-3" /> : <Clock3 className="mr-1 h-3 w-3" />}{lt.label}
                         </Badge>
+                        <p className="mt-1"><ProgressBadge p={o.progress} /></p>
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
@@ -234,12 +314,108 @@ function SupplierOrdersPage() {
                         onClick={() => void update(o, { status: "received" }, o.quotation_id ? "Received. ഇനി customer-ന്റെ delivery plan ചെയ്യുക." : "Received.")}>
                         <CheckCircle2 className="mr-1 h-4 w-4" />Received
                       </Button>
-                      <Input type="date" min={o.ordered_on} className="h-9 w-40" value={newDate[o.id] ?? ""} onChange={(e) => setNewDate((m) => ({ ...m, [o.id]: e.target.value }))} aria-label="New promised date" />
-                      <Button size="sm" variant="outline" disabled={!newDate[o.id] || busy === o.id}
-                        onClick={() => void update(o, { expected_on: newDate[o.id] }, "New date saved.")}>New date</Button>
+                      <Button size="sm" variant="outline" disabled={busy === o.id} onClick={() => openFollow(o)}>
+                        <PhoneCall className="mr-1 h-4 w-4" />Followed up
+                      </Button>
+                      {(o.supplier_phone || phoneOf[o.supplier_name.trim().toLowerCase()]) && (
+                        <Button size="sm" variant="ghost" asChild>
+                          <a href={`tel:${o.supplier_phone || phoneOf[o.supplier_name.trim().toLowerCase()]}`}><Phone className="mr-1 h-4 w-4" />Call</a>
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy === o.id}
                         onClick={() => { if (window.confirm("ഈ supplier order cancel ചെയ്യണോ?")) void update(o, { status: "cancelled" }, "Cancelled."); }}>
                         <XCircle className="mr-1 h-4 w-4" />Cancel
+                      </Button>
+                    </div>
+                  </div>
+                );
+              }))}
+
+            {tab === "creditor" && (byCreditor.length === 0
+              ? <Empty text="ഒരു creditor-ന്റെ അടുത്തും പണി pending ഇല്ല." />
+              : byCreditor.map((c) => (
+                <div key={c.name} className={`rounded-xl border bg-card p-3 ${c.due ? "border-amber-300" : ""}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">{c.name}</p>
+                    <Badge variant="secondary">{c.rows.length} pending</Badge>
+                    {c.ready > 0 && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">{c.ready} ready, bring it</Badge>}
+                    {c.late > 0 && <Badge variant="destructive">{c.late} late</Badge>}
+                    {c.due > 0 && <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">Call today</Badge>}
+                    <div className="ml-auto flex gap-1">
+                      {c.phone && <Button size="sm" variant="outline" asChild><a href={`tel:${c.phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
+                      <Button size="sm" variant="outline" onClick={() => void copy(creditorListText(c.name, c.rows.map((o) => ({ what: orderWhat(o), qty: Number(o.qty), expected_on: o.expected_on }))), "List copied. Creditor-ന് അയക്കാം.")}>
+                        <Copy className="mr-1 h-4 w-4" />Copy list
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="mt-2 divide-y">
+                    {c.rows.map((o) => (
+                      <div key={o.id} className="flex items-center gap-2 py-2 text-sm">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate">{orderWhat(o)} <span className="text-muted-foreground">× {Number(o.qty)}</span>
+                            {o.quotations?.party_name && <span className="text-muted-foreground"> · for {o.quotations.party_name}</span>}</p>
+                          <p className={`text-xs ${o.expected_on < today ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+                            Given {fmt(o.ordered_on)} · promised {fmt(o.expected_on)}
+                          </p>
+                          <FollowLine o={o} today={today} />
+                        </div>
+                        <ProgressBadge p={o.progress} />
+                        <Button size="sm" variant="ghost" disabled={busy === o.id} onClick={() => openFollow(o)}>Update</Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )))}
+
+            {tab === "arrived" && (arrived.length === 0
+              ? <Empty text="Customer-നെ അറിയിക്കാനുള്ളത് ഒന്നുമില്ല." />
+              : arrived.map(({ qid, rows, q, stillOut }) => {
+                const day = dayFor[qid] ?? q?.expected_delivery_date ?? addDays(today, 1);
+                const safeDay = day < today ? today : day;
+                const msg = arrivedMessage(q?.party_name ?? null, rows.map(orderWhat), safeDay, today);
+                const phone = indianPhone(q?.party_phone);
+                return (
+                  <div key={qid} className="rounded-xl border border-emerald-300 bg-card p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to={`/admin/quotations/${qid}`} className="font-medium text-primary hover:underline">{q?.party_name ?? "Customer"}{q?.quotation_id ? ` · ${q.quotation_id}` : ""}</Link>
+                      {q?.party_place && <span className="text-sm text-muted-foreground">{q.party_place}</span>}
+                      {q?.party_phone && <a href={`tel:${q.party_phone}`} className="text-sm text-muted-foreground hover:underline">{q.party_phone}</a>}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {rows.map((o) => (
+                        <div key={o.id} className="flex items-center gap-2 rounded-lg border p-1.5 pr-3 text-sm">
+                          <Thumb src={orderImage(o)} />
+                          <div><p className="font-medium">{orderWhat(o)} × {Number(o.qty)}</p><p className="text-xs text-muted-foreground">Arrived {fmt(o.received_on)} from {o.supplier_name}</p></div>
+                        </div>
+                      ))}
+                    </div>
+                    {stillOut.length > 0 && (
+                      <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                        ഈ order-ലെ {stillOut.length} സാധനം ഇനിയും creditor-ന്റെ അടുത്താണ് ({stillOut.map((o) => `${orderWhat(o)}, ${o.supplier_name}, ${fmt(o.expected_on)}`).join("; ")}). എല്ലാം ഒന്നിച്ച് delivery ചെയ്യണോ എന്ന് നോക്കുക.
+                      </p>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <div>
+                        <Label htmlFor={`day-${qid}`} className="text-xs">Delivery day</Label>
+                        <div className="mt-1 flex gap-1">
+                          <Button type="button" size="sm" variant={safeDay === today ? "default" : "outline"} className="h-9" onClick={() => setDayFor((m) => ({ ...m, [qid]: today }))}>Today</Button>
+                          <Button type="button" size="sm" variant={safeDay === addDays(today, 1) ? "default" : "outline"} className="h-9" onClick={() => setDayFor((m) => ({ ...m, [qid]: addDays(today, 1) }))}>Tomorrow</Button>
+                          <Input id={`day-${qid}`} type="date" min={today} className="h-9 w-40" value={safeDay} onChange={(e) => e.target.value && setDayFor((m) => ({ ...m, [qid]: e.target.value }))} />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 rounded-lg border bg-muted/40 p-2 text-sm">
+                      <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Message to customer (you send it)</p>
+                      <p className="whitespace-pre-wrap">{msg}</p>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" disabled={!phone} onClick={() => openWhatsAppApp(phone, msg)}>
+                        <MessageCircle className="mr-1 h-4 w-4" />{phone ? "Open in WhatsApp" : "No phone on quotation"}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => void copy(msg, "Message copied.")}><Copy className="mr-1 h-4 w-4" />Copy</Button>
+                      <Button size="sm" className="ml-auto bg-emerald-700 text-white hover:bg-emerald-800" disabled={busy === rows[0].id}
+                        onClick={() => void markTold(rows, safeDay)}>
+                        <CheckCircle2 className="mr-1 h-4 w-4" />Customer told
                       </Button>
                     </div>
                   </div>
@@ -256,7 +432,7 @@ function SupplierOrdersPage() {
                     <p className="truncate text-xs text-muted-foreground">{o.supplier_name}{o.quotations?.party_name ? ` · for ${o.quotations.party_name}` : ""}</p>
                   </div>
                   <Badge variant={o.status === "received" ? "secondary" : "outline"}>
-                    {o.status === "received" ? `Received ${fmt(o.received_on)}${o.received_on && o.received_on > o.expected_on ? " (late)" : ""}` : "Cancelled"}
+                    {o.status === "received" ? `Received ${fmt(o.received_on)}${o.received_on && o.received_on > o.expected_on ? " (late)" : ""}${o.planned_delivery_on ? ` · delivery ${fmt(o.planned_delivery_on)}` : ""}` : "Cancelled"}
                   </Badge>
                 </div>
               )))}
@@ -277,6 +453,11 @@ function SupplierOrdersPage() {
                 <Input id="so-supplier" list="so-suppliers" autoFocus value={draft.supplier} maxLength={120} placeholder="Supplier / creditor name"
                   onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} />
                 <datalist id="so-suppliers">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
+              </div>
+              <div>
+                <Label htmlFor="so-phone">Creditor phone (optional)</Label>
+                <Input id="so-phone" type="tel" inputMode="tel" maxLength={20} placeholder={phoneOf[draft.supplier.trim().toLowerCase()] || "98…"} value={draft.phone}
+                  onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
               </div>
               <div>
                 <Label htmlFor="so-what">{draft.quotation_item_id ? "Extra detail (optional)" : "What was ordered"}</Label>
@@ -304,7 +485,66 @@ function SupplierOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={!!follow} onOpenChange={(open) => { if (!open) setFollow(null); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Follow-up · {follow?.order.supplier_name}</DialogTitle>
+            <DialogDescription>{follow ? `${orderWhat(follow.order)} × ${Number(follow.order.qty)}` : ""}</DialogDescription>
+          </DialogHeader>
+          {follow && (
+            <div className="space-y-3 text-sm">
+              <div>
+                <Label>Where is it?</Label>
+                <div className="mt-1 grid grid-cols-3 gap-1">
+                  {(["given", "in_work", "ready"] as SupplierProgress[]).map((p) => (
+                    <Button key={p} type="button" size="sm" variant={follow.progress === p ? "default" : "outline"} onClick={() => setFollow({ ...follow, progress: p })}>{PROGRESS_LABEL[p]}</Button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="fu-exp">Promised by</Label>
+                <Input id="fu-exp" type="date" min={follow.order.ordered_on} value={follow.expected_on} onChange={(e) => setFollow({ ...follow, expected_on: e.target.value })} />
+              </div>
+              <div>
+                <Label htmlFor="fu-note">What they said (optional)</Label>
+                <Input id="fu-note" maxLength={300} value={follow.note} placeholder="e.g. polish pending, Friday ready" onChange={(e) => setFollow({ ...follow, note: e.target.value })} />
+              </div>
+              <div>
+                <Label htmlFor="fu-next">Next call</Label>
+                <Input id="fu-next" type="date" min={today} value={follow.next} onChange={(e) => setFollow({ ...follow, next: e.target.value })} />
+                <div className="mt-1 flex gap-1">
+                  {[1, 2, 3, 7].map((d) => <Button key={d} type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setFollow({ ...follow, next: addDays(today, d) })}>+{d} day{d > 1 ? "s" : ""}</Button>)}
+                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setFollow({ ...follow, next: "" })}>No call</Button>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setFollow(null)}>Cancel</Button>
+            <Button onClick={() => void saveFollowUp()} disabled={!!follow && busy === follow.order.id}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminShell>
+  );
+}
+
+function ProgressBadge({ p }: { p: SupplierProgress }) {
+  const cls = p === "ready" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+    : p === "in_work" ? "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200" : "bg-muted text-muted-foreground";
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>{PROGRESS_LABEL[p] ?? p}</span>;
+}
+
+function FollowLine({ o, today }: { o: Order; today: string }) {
+  if (!o.last_followup_on && !o.next_followup_on) return null;
+  const due = !!o.next_followup_on && o.next_followup_on <= today;
+  return (
+    <p className="truncate text-xs text-muted-foreground">
+      {o.last_followup_on && <>Called {fmt(o.last_followup_on)}{o.followup_note ? `: ${o.followup_note}` : ""}</>}
+      {o.last_followup_on && o.next_followup_on && " · "}
+      {o.next_followup_on && <span className={due ? "font-medium text-amber-700 dark:text-amber-300" : ""}>Next call {o.next_followup_on === today ? "today" : fmt(o.next_followup_on)}</span>}
+    </p>
   );
 }
 

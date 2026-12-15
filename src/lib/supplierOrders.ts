@@ -54,3 +54,43 @@ export function suggestedOrder(available: number, reorderLevel: number, sold90d:
   const target = Math.max(reorderLevel, Math.ceil(Math.max(0, sold90d) / 3));
   return Math.max(0, Math.ceil(target - Math.max(0, available) - Math.max(0, onOrder)));
 }
+
+// ── Creditor follow-up and "arrived" message (2026-12-15) ─────────────────
+export type SupplierProgress = "given" | "in_work" | "ready";
+export const PROGRESS_LABEL: Record<SupplierProgress, string> = {
+  given: "Given", in_work: "In work", ready: "Ready at creditor",
+};
+
+/** Indian mobile for WhatsApp: digits only, 10-digit numbers get 91 in front. */
+export function indianPhone(raw: string | null | undefined): string {
+  const d = (raw ?? "").replace(/[^0-9]/g, "").replace(/^0+/, "");
+  return d.length === 10 ? `91${d}` : d;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = (key: string) => `${Number(key.slice(8, 10))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+
+/** Malayalam words for the delivery day: ഇന്ന് / നാളെ / "18 Dec-ന്". */
+export function deliveryDayWords(day: string, today: string): string {
+  const d = daysBetween(today, day);
+  if (d === 0) return "ഇന്ന്";
+  if (d === 1) return "നാളെ";
+  return `${shortDate(day)}-ന്`;
+}
+
+/**
+ * Message staff send the customer themselves once a custom piece reaches the shop.
+ * Nothing sends it automatically.
+ */
+export function arrivedMessage(customer: string | null, items: string[], day: string, today: string): string {
+  const name = (customer ?? "").trim();
+  const what = items.length === 1 ? items[0] : `${items.length} സാധനങ്ങൾ (${items.join(", ")})`;
+  return `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്നാണ്. നിങ്ങൾ order ചെയ്ത ${what} ഷോപ്പിൽ എത്തിയിട്ടുണ്ട്. `
+    + `${deliveryDayWords(day, today)} ഡെലിവറി ചെയ്യാം. ആ ദിവസം പറ്റില്ലെങ്കിൽ ഈ നമ്പറിൽ അറിയിക്കുക. നന്ദി.`;
+}
+
+/** Plain list staff can paste to a creditor to ask where each piece stands. */
+export function creditorListText(supplier: string, rows: { what: string; qty: number; expected_on: string }[]): string {
+  const lines = rows.map((r, i) => `${i + 1}. ${r.what} × ${r.qty} (പറഞ്ഞ തീയതി ${shortDate(r.expected_on)})`);
+  return `${supplier}, Hitech Furniture-ന്റെ pending പണികൾ:\n${lines.join("\n")}\nഓരോന്നും എന്ന് റെഡിയാകും എന്ന് അറിയിക്കാമോ?`;
+}
