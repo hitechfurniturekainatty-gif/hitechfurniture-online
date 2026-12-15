@@ -29,7 +29,8 @@ describe("review request message", () => {
   it("is warm, short and carries the link in both languages", () => {
     const ml = reviewRequestMessage("Anu", "https://x/s/f/t", "ml");
     expect(ml).toContain("നമസ്കാരം Anu");
-    expect(ml).toContain("https://x/s/f/t");
+    expect(ml).toContain("search.google.com/local/writereview?placeid=ChIJh4fFy6kMpjsR9mGrdWARwXo");
+    expect(ml.endsWith("Hitech Furniture, Kalpetta")).toBe(true);
     const en = reviewRequestMessage(null, "https://x/s/f/t", "en");
     expect(en.startsWith("Hello, warm greetings")).toBe(true);
     expect(en.split("\n").length).toBe(5);

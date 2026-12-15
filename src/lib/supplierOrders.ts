@@ -1,3 +1,4 @@
+import { DEFAULT_GOOGLE_REVIEW_URL } from "@/lib/socialLinks";
 // Shared, pure helpers for supplier orders, the rate card estimator and the reorder
 // suggestion. Kept free of Supabase so they can be unit-tested.
 
@@ -142,11 +143,12 @@ export function reviewRequestMessage(customer: string | null, link: string, lang
       "If anything is not right, just reply here and we will sort it out. Thank you so much!",
     ].join("\n");
   }
+  // Wording approved by Harshid on 15 Dec 2026. Links straight to the Google review page.
+  void link;
   return [
-    `നമസ്കാരം${name ? ` ${name}` : ""}, Hitech Furniture-ൽ നിന്ന് സ്നേഹപൂർവ്വം.`,
-    "നിങ്ങളുടെ furniture സുരക്ഷിതമായി എത്തിയെന്ന് കരുതുന്നു. ഇഷ്ടമായോ?",
-    "ഒരു മിനിറ്റ് മതി, ഈ link-ൽ ഒരു star തൊട്ട് അറിയിക്കാമോ?",
-    link,
-    "എന്തെങ്കിലും ശരിയായില്ലെങ്കിൽ ഇവിടെ reply ചെയ്താൽ മതി, ഞങ്ങൾ ശരിയാക്കാം. ഒരുപാട് നന്ദി!",
+    `നമസ്കാരം${name ? ` ${name}` : ""} 😊 നിങ്ങളുടെ furniture എത്തിയല്ലോ, എല്ലാം ഇഷ്ടമായോ?`,
+    `ഒരു മിനിറ്റ് ഉണ്ടെങ്കിൽ Google-ൽ ഒരു review ഇടാമോ: ${DEFAULT_GOOGLE_REVIEW_URL}`,
+    "എന്തെങ്കിലും പ്രശ്നമുണ്ടെങ്കിൽ ഇതിന് മറുപടി അയച്ചാൽ മതി, ഞങ്ങൾ ശരിയാക്കിത്തരാം.",
+    "Hitech Furniture, Kalpetta",
   ].join("\n");
 }
