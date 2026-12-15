@@ -53,7 +53,11 @@ function DiaryWorkspace() {
   const todayItems = dated.filter(n => n.due === today), doneToday = todayItems.filter(n => n.done).length;
   const overdue = dated.filter(n => n.due && n.due < today && !n.done).length;
   const upcoming = dated.filter(n => n.due && n.due > today && !n.done).length;
-  const name = user?.email?.split('@')[0] || 'Team';
+  const me = useQuery({ queryKey: ['diary-me', user!.id], queryFn: async () => {
+    const { data } = await diaryDb.from('profiles').select('display_name').eq('user_id', user!.id).maybeSingle();
+    return (data as { display_name: string | null } | null)?.display_name || null;
+  }});
+  const name = me.data || user?.email?.split('@')[0] || 'Team';
   const writable = !editing || editing.kind === 'personal' || isAdmin;
   const openNote = useCallback(async (n: DiaryNote) => {
     setEditing(n); setDraft({ title: n.title, body: n.body, due_date: n.due_date || '', reminder: reminderInput(n.reminder_at), priority: n.priority, owner_id: n.owner_id, kind: n.kind }); setOpen(true);

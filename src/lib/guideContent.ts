@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.8";
+export const APP_VERSION = "2.9";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -818,6 +818,17 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-9",
+        title: "v2.9 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "Simpler menu: Today items on top, then Sales, Orders & Delivery, After delivery, Catalog & Stock, Reports and Settings.",
+          "Leads, Sales Board, Enquiries and WhatsApp are now tabs at the top of one Leads & Follow-up page. Team Performance, Salesman Reports and Pipeline are tabs under Reports.",
+          "People, Staff Monitor, Routes, Vehicles, Home Page, Credentials Vault, Trash and the User Guide moved under Settings. No page was removed; old links still open.",
+          "My Work no longer counts deleted quotations, and My Diary greets you by your profile name.",
+        ],
+      },
       {
         id: "v2-8",
         title: "v2.8 — 2026-12-15",

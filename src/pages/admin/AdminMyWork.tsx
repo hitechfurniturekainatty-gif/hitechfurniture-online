@@ -102,7 +102,7 @@ const AdminMyWork = () => {
             .order("created_at", { ascending: false });
       const quotePromise = supabase.from("quotations")
         .select("id,quotation_id,party_name,party_place,status,total,created_at,created_by")
-        .eq("created_by", user.id).order("created_at", { ascending: false });
+        .eq("created_by", user.id).is("deleted_at", null).order("created_at", { ascending: false });
 
       const [pRes, tRes, qRes] = await Promise.all([profilePromise, taskPromise, quotePromise]);
       setProfile(pRes.data ?? { display_name: user.email?.split("@")[0] ?? null, email: user.email ?? null });
