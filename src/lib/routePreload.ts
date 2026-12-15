@@ -62,6 +62,7 @@ export const pageLoaders = {
   AdminCatalogVisibility: () => import("../pages/admin/AdminCatalogVisibility.tsx"),
   AdminReceivables: () => import("../pages/admin/AdminReceivables.tsx"),
   AdminBacklog: () => import("../pages/admin/AdminBacklog.tsx"),
+  AdminBalanceFollowup: () => import("../pages/admin/AdminBalanceFollowup.tsx"),
   AdminStaffMonitor: () => import("../pages/admin/AdminStaffMonitor.tsx"),
   AdminPipelineMonitor: () => import("../pages/admin/AdminPipelineMonitor.tsx"),
   NotFound: () => import("../pages/NotFound.tsx"),

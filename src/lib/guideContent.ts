@@ -30,7 +30,7 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.12";
+export const APP_VERSION = "2.13";
 export const GUIDE_LAST_UPDATED = "2026-12-15";
 
 export const ABOUT = {
@@ -129,7 +129,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Overview: check today's numbers, overdue follow-ups and payment follow-ups.",
           "Order Board: To deliver (dates passed in red), To follow up, Completed. Filter by salesman.",
           "Supplier Orders → By creditor: who to call today.",
-          "Backlog & Receivables (PIN): old balances, sheet upload, customer replies.",
+          "Backlog & Receivables (PIN): old balances, sheet upload, customer replies. Give each balance to its salesman with the Salesman box, and switch salesmen on or off in Sales team for balance follow-up.",
           "Reports and Staff Monitor at the end of the day.",
         ],
       },
@@ -144,6 +144,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Advance received: open the quotation, record it and Confirm order.",
           "Supplier Orders → Not ordered yet: order custom pieces and stock to buy.",
           "Billing: Quotation → Billing when the order is ready to deliver.",
+          "Salesman: Orders & Delivery → Balance Follow-up shows only your own customers' balances. Call or WhatsApp, save the date they promise (Customer reply), and record what you receive.",
         ],
       },
       {
@@ -235,7 +236,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Locations — define buildings, floors and sections used by stock.",
           "Routes — delivery routes used by the logistics screen.",
           "Trash — restore or permanently delete soft-deleted records.",
-          "Receivables — full read/write; backlog area is PIN-locked.",
+          "Receivables — full read/write; backlog area is PIN-locked. Salesmen on the sales team see only their own customers' balances in Balance Follow-up, with no PIN; other staff see none.",
         ],
       },
     ],
@@ -803,7 +804,7 @@ export const CHAPTERS: GuideChapter[] = [
           "Upload a fresh file every morning. If the red warning says many open customers are missing, check you chose the full debtors list.",
           "“Clear Manual” and delete remove the customer together with call notes, promise dates and payments. Use the refresh instead to update balances.",
         ],
-        tip: "Only Admin users can see or upload receivables.",
+        tip: "Admins see every balance. A salesman switched on in Sales team for balance follow-up sees only the balances given to him: from his quotations, or where the Busy Sales Man name matches his name. Other staff see none.",
       },
       {
         id: "receivables-upload-whatsapp",
@@ -949,6 +950,16 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-13",
+        title: "v2.13 — 2026-12-15",
+        audience: ["everyone"],
+        bullets: [
+          "Balance follow-up salesman-wise: each salesman on the sales team gets Balance Follow-up in his menu with only his own customers' balances (no PIN). Admins choose the team and give each balance to a salesman. Office staff and others see none.",
+          "Fixed: Customer reply, Contacted and Received on balance follow-ups could fail to save from the staff portal.",
+          "Website catalog sections now run by importance: Sofa first, then Bedroom, Dining, Living, Sitout, Office and Storage, with decor, Pooja Stand and hangers last. The Output Books sync keeps this order.",
+        ],
+      },
       {
         id: "v2-12",
         title: "v2.12 — 2026-12-15",

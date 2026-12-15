@@ -86,6 +86,7 @@ const AdminHomePage = lazy(pageLoaders.AdminHomePage);
 const AdminCatalogVisibility = lazy(pageLoaders.AdminCatalogVisibility);
 const AdminReceivables = lazy(pageLoaders.AdminReceivables);
 const AdminBacklog = lazy(pageLoaders.AdminBacklog);
+const AdminBalanceFollowup = lazy(pageLoaders.AdminBalanceFollowup);
 const AdminStaffMonitor = lazy(pageLoaders.AdminStaffMonitor);
 const AdminPipelineMonitor = lazy(pageLoaders.AdminPipelineMonitor);
 const NotFound = lazy(pageLoaders.NotFound);
@@ -216,6 +217,7 @@ const App = () => (
             <Route path="/admin/backlog" element={<AdminBacklog />} />
             <Route path="/admin/vault" element={<AdminOnly><AdminVault /></AdminOnly>} />
             <Route path="/admin/receivables" element={<AdminBacklog />} />
+            <Route path="/admin/balance-followup" element={<AdminBalanceFollowup />} />
             <Route path="/worker/login" element={<WorkerLogin />} />
             <Route path="/worker" element={<WorkerPortal />} />
             <Route path="/worker/job/:jobId" element={<WorkerJobView />} />

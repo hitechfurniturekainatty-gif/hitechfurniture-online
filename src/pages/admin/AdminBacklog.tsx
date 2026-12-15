@@ -2,6 +2,7 @@ import { BacklogGate } from "@/components/admin/BacklogGate";
 import ReceivableFollowupCRM from "@/components/admin/ReceivableFollowupCRM";
 import OrderReceivablesPanel from "@/components/admin/OrderReceivablesPanel";
 import AdminReceivables from "./AdminReceivables";
+import SalesTeamManager from "@/components/admin/SalesTeamManager";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function AdminBacklog() {
@@ -18,6 +19,7 @@ export default function AdminBacklog() {
             </CardContent>
           </Card>
           <ReceivableFollowupCRM />
+          <SalesTeamManager />
         </section>
 
         <section id="order-receivables" className="scroll-mt-24 space-y-3 border-t border-border pt-8">
