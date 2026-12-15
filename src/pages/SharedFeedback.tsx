@@ -69,7 +69,7 @@ const SharedFeedback = () => {
         : <>
           <div>
             <h1 className="font-display text-2xl">{ctx?.first_name ? `${ctx.first_name}, ` : ""}ഫർണിച്ചർ എങ്ങനെയുണ്ട്?</h1>
-            <p className="mt-1 text-sm text-muted-foreground">How was your Hitech order{ctx?.order_no ? ` (${ctx.order_no})` : ""}? Tap the stars.</p>
+            <p className="mt-1 text-sm text-muted-foreground">How was your Hitech order{ctx?.order_no ? ` (${ctx.order_no.split(" / ")[0]})` : ""}? Tap the stars.</p>
           </div>
           <div className="flex justify-center gap-2" role="radiogroup" aria-label="Rating">
             {[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} star`}
