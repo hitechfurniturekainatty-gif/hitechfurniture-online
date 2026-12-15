@@ -84,9 +84,16 @@ export default function AdminBudgetCatalogues() {
     if (catId || !catList.length) return;
     // From a lead: the category whose name (or its first word, e.g. "sofa" in "Sofa Sets") is in the enquiry.
     const words = (n: string) => n.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2).map((w) => w.replace(/s$/, ""));
-    const hit = need ? catList.find((c) => words(c.name).some((w) => need.includes(w))) : undefined;
+    // Most matching words wins ("Dining Chair" beats "Coffee Chair" for "dining chair"); ties go to the bigger category.
+    let hit: (typeof catList)[number] | undefined;
+    let best = 0;
+    if (need) for (const c of catList) {
+      const ws = words(c.name);
+      const score = ws.filter((w) => need.includes(w)).length * 1000 + (ws.length && ws.every((w) => need.includes(w)) ? 500 : 0) + (countByCat[c.id] ?? 0);
+      if (score >= 1000 && score > best) { best = score; hit = c; }
+    }
     setCatId((hit ?? catList[0]).id);
-  }, [catList, catId, need]);
+  }, [catList, catId, need, countByCat]);
 
   const cover = (r: Row) => [...(r.product_images ?? [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? r.primary_image_url ?? null;
 
