@@ -12,10 +12,11 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { indiaDateKey } from "@/lib/deliveryPlanning";
-import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type MessageLang, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
+import { addDays, arrivedMessage, indianPhone, lateness, PROGRESS_LABEL, type MessageLang, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
-import { creditorPdfForOrder, creditorPdfGroups } from "@/lib/creditorOrderPdf";
+import { creditorPdfForOrder } from "@/lib/creditorOrderPdf";
+import { creditorWaitingReport, groupCreditorQuotations } from "@/lib/creditorQuotationGroups";
 import { downloadBlob } from "@/lib/downloadBlob";
 import { assignCreditorItems, bulkImportWorkCreditors, creditorKey, loadArchivedWorkCreditors, loadWorkCreditors, registerWorkCreditor, setWorkCreditorArchived, type WorkCreditor } from "@/lib/workCreditors";
 
@@ -600,55 +601,70 @@ function SupplierOrdersPage() {
                     {c.due > 0 && <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">Call today</Badge>}
                     <div className="ml-auto flex gap-1">
                       {c.phone && <Button size="sm" variant="outline" asChild><a href={`tel:${c.phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
-                      <Button disabled={!c.rows.length} size="sm" variant="outline" onClick={() => void copy(creditorListText(c.name, c.rows.map((o) => ({ what: orderWhat(o), qty: Number(o.qty), expected_on: o.expected_on }))), "List copied. Creditor-ന് അയക്കാം.")}>
-                        <Copy className="mr-1 h-4 w-4" />Copy list
+                      <Button disabled={!c.rows.length} size="sm" variant="outline"
+                        onClick={() => void copy(creditorWaitingReport(c.name, c.rows, orderWhat), "Quotation-wise waiting list copied.")}>
+                        <Copy className="mr-1 h-4 w-4" />Copy waiting report
                       </Button>
                     </div>
                   </div>
-                  <div className="mt-2 divide-y">
-                    {c.rows.map((o) => (
-                      <div key={o.id} className="flex items-center gap-2 py-2 text-sm">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate">{orderWhat(o)} <span className="text-muted-foreground">× {Number(o.qty)}</span>
-                            {o.quotations?.party_name && <span className="text-muted-foreground"> · for {o.quotations.party_name}</span>}</p>
-                          <p className={`text-xs ${o.expected_on < today ? "font-medium text-destructive" : "text-muted-foreground"}`}>
-                            Given {fmt(o.ordered_on)} · promised {fmt(o.expected_on)}
-                          </p>
-                          <FollowLine o={o} today={today} />
+
+                  {groupCreditorQuotations([...c.rows, ...c.received]).map(group => (
+                    <section key={group.quoteId ?? "stock"} className="mt-3 overflow-hidden rounded-md border" aria-label={group.reference}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-3 py-2">
+                        <div className="min-w-0">
+                          {group.quoteId
+                            ? <Link className="break-words font-semibold text-primary underline" to={"/admin/quotations/" + group.quoteId}>{group.reference}</Link>
+                            : <p className="font-semibold">{group.reference}</p>}
+                          {group.quoteId && (group.waiting[0] ?? group.received[0])?.quotations?.party_name && (
+                            <p className="break-words text-xs text-muted-foreground">{(group.waiting[0] ?? group.received[0]).quotations?.party_name}</p>
+                          )}
                         </div>
-                        <ProgressBadge p={o.progress} />
-                        <div className="flex flex-wrap justify-end gap-1">
-                          <Button size="sm" variant="ghost" disabled={busy === o.id} onClick={() => openFollow(o)}>Update</Button>
-                          <Button size="sm" variant="outline" disabled={busy === o.id}
-                            onClick={() => void update(o, { status: "received" }, "Received. Check Arrived or Done for the next step.")}>Received</Button>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge variant="secondary">{group.waiting.length} waiting</Badge>
+                          <Badge variant="outline">{group.received.length} received</Badge>
+                          {group.quoteId && [...group.waiting, ...group.received].some(o => o.quotation_item_id) && (
+                            <Button type="button" size="sm" variant="outline" disabled={pdfBusy}
+                              aria-label={"Order PDF for " + group.reference}
+                              onClick={() => void prepareCreditorPdf(c.name, group.quoteId!)}>
+                              {pdfBusy ? "Preparing…" : "Order PDF"}
+                            </Button>
+                          )}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                  {creditorPdfGroups([...c.rows, ...c.received]).map(group => (
-                    <div key={group.quoteId} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-xs">
-                      <Link className="font-medium text-primary underline" to={"/admin/quotations/" + group.quoteId}>{group.reference}</Link>
-                      <Button type="button" size="sm" variant="outline" disabled={pdfBusy}
-                        onClick={() => void prepareCreditorPdf(group.name, group.quoteId)}>
-                        {pdfBusy ? "Preparing…" : "Order PDF"} · {group.count} {group.count === 1 ? "item" : "items"}
-                      </Button>
-                    </div>
-                  ))}
-                  {c.received.length > 0 && (
-                    <details className="mt-2 border-t pt-2 text-sm">
-                      <summary className="cursor-pointer font-medium">Received items ({c.received.length})</summary>
-                      <ul className="mt-1 divide-y">
-                        {c.received.map(o => (
-                          <li key={o.id} className="py-2">
-                            <p>{orderWhat(o)} × {Number(o.qty)}{o.quotations?.party_name && <span className="text-muted-foreground"> · for {o.quotations.party_name}</span>}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Received {fmt(o.received_on)}{o.planned_delivery_on ? ` · Delivery planned ${fmt(o.planned_delivery_on)}` : ""}
-                            </p>
-                          </li>
+                      {!!group.waiting.length && <div className="divide-y px-3">
+                        {group.waiting.map((o) => (
+                          <div key={o.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                            <div className="min-w-0 flex-1 basis-36">
+                              <p className="break-words">{orderWhat(o)} <span className="text-muted-foreground">× {Number(o.qty)}</span></p>
+                              <p className={"text-xs " + (o.expected_on < today ? "font-medium text-destructive" : "text-muted-foreground")}>
+                                Given {fmt(o.ordered_on)} · promised {fmt(o.expected_on)}
+                              </p>
+                              <FollowLine o={o} today={today} />
+                            </div>
+                            <ProgressBadge p={o.progress} />
+                            <div className="flex flex-wrap justify-end gap-1">
+                              <Button size="sm" variant="ghost" disabled={busy === o.id} onClick={() => openFollow(o)}>Update</Button>
+                              <Button size="sm" variant="outline" disabled={busy === o.id}
+                                onClick={() => void update(o, { status: "received" }, "Received. Check Arrived or Done for the next step.")}>Received</Button>
+                            </div>
+                          </div>
                         ))}
-                      </ul>
-                    </details>
-                  )}
+                      </div>}
+                      {!!group.received.length && <details className="border-t px-3 py-2 text-sm" open={!group.waiting.length}>
+                        <summary className="cursor-pointer font-medium">Received items ({group.received.length})</summary>
+                        <ul className="mt-1 divide-y">
+                          {group.received.map(o => (
+                            <li key={o.id} className="py-2">
+                              <p className="break-words">{orderWhat(o)} × {Number(o.qty)}</p>
+                              <p className="text-xs text-muted-foreground">
+                                Received {fmt(o.received_on)}{o.planned_delivery_on ? " · Delivery planned " + fmt(o.planned_delivery_on) : ""}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>}
+                    </section>
+                  ))}
                 </div>
               )))}
 
