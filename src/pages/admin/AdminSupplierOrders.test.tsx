@@ -100,10 +100,11 @@ it("marks a creditor's piece received in the same tab and shows it under Arrived
   open("/admin/supplier-orders?q=fixture-quote&tab=creditor");
   fireEvent.click(await screen.findByRole("button", { name: "Received" }));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Arrived (1)" })).toBeInTheDocument());
-  expect(screen.getByText("0 waiting")).toBeInTheDocument();
-  expect(screen.getByText("1 received")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("Received items (1)"));
-  expect(screen.getByText(/Custom headboard/)).toHaveTextContent("Fixture customer");
+  const quote = screen.getByRole("region", { name: "TEST-Q" });
+  expect(within(quote).getByText("0 waiting")).toBeInTheDocument();
+  expect(within(quote).getByText("1 received")).toBeInTheDocument();
+  expect(within(quote).getByText("Fixture customer")).toBeInTheDocument();
+  expect(within(quote).getByText(/Custom headboard/)).toBeVisible();
   await screen.getByRole("tab", { name: "Arrived (1)" }).focus();
   fireEvent.keyDown(screen.getByRole("tab", { name: "Arrived (1)" }), { key: "Enter" });
   expect(await screen.findByText(/Arrived .* from Fixture Workshop/)).toBeInTheDocument();
@@ -184,4 +185,24 @@ it("bulk adds names and can remove then restore a creditor without deleting orde
   fireEvent.click(await within(dialog).findByRole("button", { name: "Restore" }));
   await waitFor(() => expect(mock.archive).toHaveBeenLastCalledWith("Example Supplier", false));
   expect(mock.supplierWrites).toEqual([]);
+});
+
+it("keeps the same creditor's two quotations in separate sections", async () => {
+  const common = { supplier_name: "ACP FURNITURE", qty: 1, status: "ordered",
+    progress: "ready", ordered_on: "2026-12-17", expected_on: "2026-12-24", created_at: "2026-12-17T09:00:00Z" };
+  mock.orders = [
+    { ...common, id: "first", quotation_id: "qid-1", quotation_item_id: "item-1", item_text: "Demo sofa",
+      quotations: { quotation_id: "DEMO-Q1", party_name: "Same customer" } },
+    { ...common, id: "second", quotation_id: "qid-2", quotation_item_id: "item-2", item_text: "Demo dining table",
+      quotations: { quotation_id: "DEMO-Q2", party_name: "Same customer" } },
+  ];
+  open("/admin/supplier-orders?tab=creditor");
+  const first = await screen.findByRole("region", { name: "DEMO-Q1" });
+  const second = screen.getByRole("region", { name: "DEMO-Q2" });
+  expect(within(first).getByText(/Demo sofa/)).toBeInTheDocument();
+  expect(within(first).queryByText(/Demo dining table/)).not.toBeInTheDocument();
+  expect(within(second).getByText(/Demo dining table/)).toBeInTheDocument();
+  expect(within(second).queryByText(/Demo sofa/)).not.toBeInTheDocument();
+  expect(within(first).getByRole("button", {name: "Order PDF for DEMO-Q1"})).toBeEnabled();
+  expect(within(second).getByRole("button", {name: "Order PDF for DEMO-Q2"})).toBeEnabled();
 });
