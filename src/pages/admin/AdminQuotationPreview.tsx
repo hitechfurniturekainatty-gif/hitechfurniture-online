@@ -412,7 +412,9 @@ const AdminQuotationPreview = () => {
 
   const chooseAssignMode = (mode: "saved" | "direct") => {
     setAssignMode(mode);
-    setSelectedItemIds(new Set(items.filter(item => mode === "saved" || eligibleCreditorItem(item)).map(item => item.id)));
+    const available = items.filter(item => mode === "saved" || eligibleCreditorItem(item));
+    // Multi-item custom orders may be split across makers; never assign them all by default.
+    setSelectedItemIds(new Set(mode === "direct" && available.length > 1 ? [] : available.map(item => item.id)));
   };
 
   const openAssignDialog = async (mode: "saved" | "direct" = "saved") => {

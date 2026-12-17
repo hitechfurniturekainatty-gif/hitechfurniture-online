@@ -154,11 +154,27 @@ function SupplierOrdersPage() {
     })).sort((a, b) => b.due - a.due || b.late - a.late || a.name.localeCompare(b.name));
   })();
   const callsDue = byCreditor.filter((c) => c.due > 0).length;
-  const directoryRows = [
-    ...byCreditor,
-    ...(!onlyQuote ? creditors.filter(c => !byCreditor.some(g => creditorKey(g.name) === creditorKey(c.vendor_name)))
-      .map(c => ({ name: c.vendor_name, phone: c.work_phone || phoneOf[creditorKey(c.vendor_name)], rows: [] as Order[], late: 0, due: 0, ready: 0 })) : []),
-  ].filter(c => !creditorSearch.trim() || creditorKey(c.name).includes(creditorKey(creditorSearch)));
+  const receivedByCreditor = new Map<string, Order[]>();
+  for (const order of inQuote(orders).filter(o => o.status === "received")) {
+    const key = creditorKey(order.supplier_name);
+    const rows = receivedByCreditor.get(key) ?? [];
+    rows.push(order);
+    receivedByCreditor.set(key, rows);
+  }
+  const pendingByName = new Map(byCreditor.map(row => [creditorKey(row.name), row]));
+  const directoryNames = !onlyQuote ? suppliers : suppliers.filter(name => {
+    const key = creditorKey(name);
+    return pendingByName.has(key) || receivedByCreditor.has(key);
+  });
+  const directoryRows = directoryNames.map(name => {
+    const key = creditorKey(name);
+    return {
+      ...(pendingByName.get(key) ?? { name, phone: phoneOf[key], rows: [] as Order[], late: 0, due: 0, ready: 0 }),
+      received: (receivedByCreditor.get(key) ?? []).sort((a, b) =>
+        (b.received_on ?? b.created_at).localeCompare(a.received_on ?? a.created_at)),
+    };
+  }).filter(c => !creditorSearch.trim() || creditorKey(c.name).includes(creditorKey(creditorSearch)))
+    .sort((a, b) => b.due - a.due || b.late - a.late || b.rows.length - a.rows.length || a.name.localeCompare(b.name));
   const openNewCreditor = () => setNewCreditor({ name: draft?.supplier ?? "", phone: draft?.phone ?? "" });
   const addCreditor = async () => {
     if (!newCreditor || busy === "creditor") return;
@@ -429,7 +445,8 @@ function SupplierOrdersPage() {
                 <div key={c.name} className={`rounded-xl border bg-card p-3 ${c.due ? "border-amber-300" : ""}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium">{c.name}</p>
-                    <Badge variant="secondary">{c.rows.length} pending</Badge>
+                    <Badge variant="secondary">{c.rows.length} waiting</Badge>
+                    <Badge variant="outline">{c.received.length} received</Badge>
                     {c.ready > 0 && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">{c.ready} ready, bring it</Badge>}
                     {c.late > 0 && <Badge variant="destructive">{c.late} late</Badge>}
                     {c.due > 0 && <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">Call today</Badge>}
@@ -460,6 +477,21 @@ function SupplierOrdersPage() {
                       </div>
                     ))}
                   </div>
+                  {c.received.length > 0 && (
+                    <details className="mt-2 border-t pt-2 text-sm">
+                      <summary className="cursor-pointer font-medium">Received items ({c.received.length})</summary>
+                      <ul className="mt-1 divide-y">
+                        {c.received.map(o => (
+                          <li key={o.id} className="py-2">
+                            <p>{orderWhat(o)} × {Number(o.qty)}{o.quotations?.party_name && <span className="text-muted-foreground"> · for {o.quotations.party_name}</span>}</p>
+                            <p className="text-xs text-muted-foreground">
+                              Received {fmt(o.received_on)}{o.planned_delivery_on ? ` · Delivery planned ${fmt(o.planned_delivery_on)}` : ""}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
               )))}
 

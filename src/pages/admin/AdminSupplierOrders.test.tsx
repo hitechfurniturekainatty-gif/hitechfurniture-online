@@ -84,6 +84,10 @@ it("marks a creditor's piece received in the same tab and shows it under Arrived
   open("/admin/supplier-orders?q=fixture-quote&tab=creditor");
   fireEvent.click(await screen.findByRole("button", { name: "Received" }));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Arrived (1)" })).toBeInTheDocument());
+  expect(screen.getByText("0 waiting")).toBeInTheDocument();
+  expect(screen.getByText("1 received")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Received items (1)"));
+  expect(screen.getByText(/Custom headboard/)).toHaveTextContent("Fixture customer");
   await screen.getByRole("tab", { name: "Arrived (1)" }).focus();
   fireEvent.keyDown(screen.getByRole("tab", { name: "Arrived (1)" }), { key: "Enter" });
   expect(await screen.findByText(/Arrived .* from Fixture Workshop/)).toBeInTheDocument();
