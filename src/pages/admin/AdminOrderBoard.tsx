@@ -26,7 +26,7 @@ type Quote = {
 type Kind = "deliver" | "follow" | "done";
 type Row = {
   q: Quote & { delivered_at?: string | null }; salesman: string; isOrder: boolean; kind: Kind; balance: number; bucket: ReturnType<typeof deliveryBucket>;
-  items: { item: BoardItem; state: ItemState; supplier?: string; expected_on?: string; lateDays?: number }[];
+  items: ({ item: BoardItem } & ReturnType<typeof itemState>)[];
 };
 type Show = Kind;
 const READY: ItemState[] = ["in_stock", "arrived", "made", "delivered"];
