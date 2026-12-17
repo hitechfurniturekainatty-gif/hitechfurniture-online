@@ -78,6 +78,7 @@ type QItem = {
   catalog_image_url: string | null;
   sketch_url: string | null;
   site_photos: string | null;
+  ob_line_key?: string | null;
   quantity: number;
   unit_price: number;
   amount: number;
@@ -119,6 +120,7 @@ type Quotation = {
   site_location_url?: string | null;
   quotation_date: string;
   expected_delivery_date: string | null;
+  ob_quote_no?: string | null;
   gst_percent: number;
   subtotal: number;
   gst_amount: number;
@@ -864,7 +866,7 @@ const AdminQuotationEditor = () => {
         site_location_url: saveQ.site_location_url?.trim() || null,
         quotation_date: saveQ.quotation_date,
         expected_delivery_date: saveQ.expected_delivery_date,
-        gst_percent: saveQ.gst_percent,
+        ...(!saveQ.ob_quote_no ? { gst_percent: saveQ.gst_percent } : {}),
         advance_amount: Math.max(0, Number(saveQ.advance_amount) || 0),
         discount_amount: Math.max(0, Number(saveQ.discount_amount) || 0),
         status: saveQ.status,
@@ -922,9 +924,13 @@ const AdminQuotationEditor = () => {
           catalog_image_url: it.catalog_image_url,
           sketch_url: it.sketch_url,
           site_photos: it.site_photos,
-          quantity: Number(it.quantity) || 0,
-          unit_price: canEditPrice ? Number(it.unit_price) || 0 : 0,
-          amount: (Number(it.quantity) || 0) * (canEditPrice ? Number(it.unit_price) || 0 : 0),
+          // Existing imported lines keep their latest Output Books quantity and price,
+          // even if staff save website-only notes or photos from an older tab.
+          ...(!it.ob_line_key ? {
+            quantity: Number(it.quantity) || 0,
+            unit_price: canEditPrice ? Number(it.unit_price) || 0 : 0,
+            amount: (Number(it.quantity) || 0) * (canEditPrice ? Number(it.unit_price) || 0 : 0),
+          } : {}),
           display_order: it.display_order,
           product_id: it.product_id,
           bundle_id: it.bundle_id,
@@ -985,7 +991,9 @@ const AdminQuotationEditor = () => {
       setHeaderDirty(false);
     }
 
-    {
+    // Output Books totals are recalculated on the server from stored lines.
+    // Do not overwrite those with quantity/rate values from an older editor tab.
+    if (!saveQ.ob_quote_no) {
       const newSubtotal = merged.reduce(
         (s, i) => s + (Number(i.quantity) || 0) * (Number(i.unit_price) || 0),
         0,
@@ -2144,7 +2152,7 @@ const AdminQuotationEditor = () => {
                         description: `${p.product_name} (${p.product_code})`,
                         item_image_url: p.product_images?.[0]?.image_url ?? p.primary_image_url ?? it.item_image_url,
                         catalog_text: (p.product_code ?? it.catalog_text ?? "").toUpperCase(),
-                        unit_price: canEditPrice ? Number(p.offer_price ?? p.mrp ?? it.unit_price) : it.unit_price,
+                        unit_price: canEditPrice && !it.ob_line_key ? Number(p.offer_price ?? p.mrp ?? it.unit_price) : it.unit_price,
                         product_id: p.id,
                       });
                     }}
@@ -2206,6 +2214,7 @@ const AdminQuotationEditor = () => {
                       min={1}
                       step={1}
                       value={it.quantity || ""}
+                      readOnly={Boolean(it.ob_line_key)}
                       onChange={(e) => {
                         const raw = e.target.value;
                         const n = raw === "" ? 0 : Math.max(1, Math.floor(Number(raw)));
@@ -2226,6 +2235,7 @@ const AdminQuotationEditor = () => {
                         min={0}
                         step="0.01"
                         value={it.unit_price || ""}
+                        readOnly={Boolean(it.ob_line_key)}
                         onChange={(e) => updateItem(it.id, { unit_price: Number(e.target.value) || 0 })}
                         disabled={!canEditPrice}
                         onFocus={(e) => e.currentTarget.select()}
@@ -2268,6 +2278,7 @@ const AdminQuotationEditor = () => {
                   min={1}
                   step={1}
                   value={it.quantity || ""}
+                  readOnly={Boolean(it.ob_line_key)}
                   onChange={(e) => {
                     const raw = e.target.value;
                     const n = raw === "" ? 0 : Math.max(1, Math.floor(Number(raw)));
@@ -2285,6 +2296,7 @@ const AdminQuotationEditor = () => {
                     min={0}
                     step="0.01"
                     value={it.unit_price || ""}
+                    readOnly={Boolean(it.ob_line_key)}
                     onChange={(e) => updateItem(it.id, { unit_price: Number(e.target.value) || 0 })}
                     disabled={!canEditPrice}
                     onFocus={(e) => e.currentTarget.select()}
@@ -2598,7 +2610,7 @@ const AdminQuotationEditor = () => {
             {canEditPrice && (
               <div className="flex items-center justify-between gap-2">
                 <Label className="shrink-0 text-sm text-muted-foreground">GST rate</Label>
-                <Select value={String(q.gst_percent)} onValueChange={(v) => updateHeader({ gst_percent: Number(v) })}>
+                <Select disabled={Boolean(q.ob_quote_no)} value={String(q.gst_percent)} onValueChange={(v) => updateHeader({ gst_percent: Number(v) })}>
                   <SelectTrigger className="h-9 w-24 sm:w-32"><SelectValue /></SelectTrigger>
                   <SelectContent>{GST_OPTIONS.map((g) => <SelectItem key={g} value={String(g)}>{g}%</SelectItem>)}</SelectContent>
                 </Select>
