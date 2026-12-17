@@ -12,7 +12,8 @@ type Followup = { id: string; outcome: string; note: string | null; next_follow_
  * Follow-up history for one lead plus a "log this call" form.
  * Each entry is a separate row in sales_lead_followups, so nothing is overwritten.
  */
-export function LeadFollowupPanel({ leadId, open, names, onLogged }: {
+export function LeadFollowupPanel({ leadId, quotationId, open, names, onLogged }: {
+  quotationId?: string | null;
   leadId: string;
   /** Lead is pending/contacted: a next follow-up date is required. */
   open: boolean;
@@ -55,6 +56,7 @@ export function LeadFollowupPanel({ leadId, open, names, onLogged }: {
   };
 
   return <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
+    {quotationId && <OutputBooksLeadNotes key={quotationId} quotationId={quotationId} />}
     {open && <div className="space-y-2">
       <p className="text-sm font-semibold">ഇപ്പോൾ വിളിച്ചോ? Result രേഖപ്പെടുത്തുക</p>
       <div className="flex flex-wrap gap-1.5">{LEAD_OUTCOMES.map(([v, l]) =>
@@ -79,4 +81,32 @@ export function LeadFollowupPanel({ leadId, open, names, onLogged }: {
         </li>)}</ol>}
     </div>
   </div>;
+}
+
+/** Reads the current source note; never writes over the lead's follow-up history. */
+function OutputBooksLeadNotes({ quotationId }: { quotationId: string }) {
+  const [notes, setNotes] = useState<{ id: string; description: string; catalog_text: string }[]>([]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      // Narrow existing RLS-protected reads to this lead's linked quotation.
+      const quote = await supabase.from("quotations").select("ob_quote_no").eq("id", quotationId).maybeSingle();
+      if (!active || quote.error || !(quote.data as unknown as { ob_quote_no?: string | null } | null)?.ob_quote_no) return;
+      const result = await supabase.from("quotation_items").select("id,description,catalog_text").eq("quotation_id", quotationId).order("display_order");
+      if (!active || result.error) return;
+      setNotes((result.data ?? []).flatMap(item => item.catalog_text?.trim()
+        ? [{ ...item, catalog_text: item.catalog_text.trim() }]
+        : []));
+    })();
+    return () => { active = false; };
+  }, [quotationId]);
+
+  if (!notes.length) return null;
+  return <section aria-label="Output Books item notes" className="rounded-lg border bg-card p-3">
+    <p className="mb-2 text-sm font-semibold">Output Books item notes</p>
+    <ul className="space-y-2">{notes.map(item => <li key={item.id} className="text-sm">
+      <p className="font-medium">{item.description}</p>
+      <p className="whitespace-pre-wrap text-muted-foreground">{item.catalog_text}</p>
+    </li>)}</ul>
+  </section>;
 }

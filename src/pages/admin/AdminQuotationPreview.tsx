@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { mergedQuotationItemNotes } from "@/lib/outputBooksNarration";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -62,6 +63,7 @@ type QItem = {
 };
 
 type Quotation = {
+  ob_quote_no?: string | null;
   id: string;
   quotation_id: string;
   party_name: string;
@@ -314,11 +316,11 @@ const AdminQuotationPreview = () => {
         is_po: isPO(q.document_type),
         items: items.map((it) => ({
           description: it.description,
-          item_notes: it.item_notes,
+          item_notes: mergedQuotationItemNotes(q.ob_quote_no, it),
           item_image_url: it.item_image_url,
           measurement: it.measurement,
           measurement_image_url: it.measurement_image_url,
-          catalog_text: it.catalog_text,
+          catalog_text: q.ob_quote_no ? null : it.catalog_text,
           catalog_image_url: it.catalog_image_url,
           fulfillment_route: it.fulfillment_route ?? null,
           stock_decision: it.stock_decision ?? null,
@@ -394,11 +396,11 @@ const AdminQuotationPreview = () => {
         is_po: isPO(q.document_type),
         items: items.map((it) => ({
           description: it.description,
-          item_notes: it.item_notes,
+          item_notes: mergedQuotationItemNotes(q.ob_quote_no, it),
           item_image_url: it.item_image_url,
           measurement: it.measurement,
           measurement_image_url: it.measurement_image_url,
-          catalog_text: it.catalog_text,
+          catalog_text: q.ob_quote_no ? null : it.catalog_text,
           catalog_image_url: it.catalog_image_url,
           fulfillment_route: it.fulfillment_route ?? null,
           stock_decision: it.stock_decision ?? null,
@@ -731,8 +733,8 @@ const AdminQuotationPreview = () => {
                     <p className="text-base font-semibold leading-tight text-slate-900">
                       <span className="text-slate-500">#{idx + 1}</span> {it.description}
                     </p>
-                    {it.item_notes?.trim() && (
-                      <p className="mt-1 whitespace-pre-line text-sm font-normal leading-snug text-slate-600">{it.item_notes}</p>
+                    {mergedQuotationItemNotes(q.ob_quote_no, it) && (
+                      <p className="mt-1 whitespace-pre-line text-sm font-normal leading-snug text-slate-600">{mergedQuotationItemNotes(q.ob_quote_no, it)}</p>
                     )}
                     <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-sm font-bold text-primary">
                       <Hash className="-mt-0.5 mr-0.5 inline h-3 w-3" />{it.quantity}
@@ -765,12 +767,12 @@ const AdminQuotationPreview = () => {
                       </div>
                     )}
 
-                    {(it.catalog_text || photos.reference) && (
+                    {((!q.ob_quote_no && it.catalog_text) || photos.reference) && (
                       <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
                         <p className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                           <FileText className="h-3 w-3" /> Catalog reference
                         </p>
-                        {it.catalog_text && <p className="whitespace-pre-line text-sm text-slate-700">{it.catalog_text}</p>}
+                        {!q.ob_quote_no && it.catalog_text && <p className="whitespace-pre-line text-sm text-slate-700">{it.catalog_text}</p>}
                         {photos.reference && (
                           <div className="mt-2 flex items-center gap-2">
                             <button type="button" onClick={() => setZoomImage(photos.reference!)} className="h-16 w-16 shrink-0 overflow-hidden rounded border border-slate-200 bg-white">
@@ -843,8 +845,8 @@ const AdminQuotationPreview = () => {
                       <td className="px-3 py-3 text-left text-slate-500 tabular-nums">{idx + 1}</td>
                       <td className="px-3 py-3">
                         <p className="font-medium text-slate-900">{it.description}</p>
-                        {it.item_notes?.trim() && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600">{it.item_notes}</p>}
-                        {it.catalog_text && <p className="mt-0.5 text-xs text-slate-500">Ref: {it.catalog_text}</p>}
+                        {mergedQuotationItemNotes(q.ob_quote_no, it) && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600">{mergedQuotationItemNotes(q.ob_quote_no, it)}</p>}
+                        {!q.ob_quote_no && it.catalog_text && <p className="mt-0.5 text-xs text-slate-500">Ref: {it.catalog_text}</p>}
                         {(it.measurement_image_url || photos.reference) && (
                           <div className="mt-2 flex items-end gap-2">
                             {it.measurement_image_url && (

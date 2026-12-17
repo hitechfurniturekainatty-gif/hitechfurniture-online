@@ -132,7 +132,7 @@ function LeadsPage() {
                 :<InfoGrid><InfoItem label="Entered by">{leadCreatorLabel(edit.source,edit.created_by,names)}</InfoItem><InfoItem label="Next call">{shortWhen(edit.next_follow_up_at)}</InfoItem></InfoGrid>}
               </div>
               {isNew?<label className="block"><span className={fieldLabel}>First note</span><Textarea value={edit.follow_up_notes??""} onChange={e=>setEdit({...edit,follow_up_notes:e.target.value})}/></label>
-              :<LeadFollowupPanel leadId={edit.id} open={isOpenLead(edit.status)} names={names} onLogged={async()=>{const r=await (supabase as any).from("sales_leads").select("*").eq("id",edit.id).single();if(!r.error)setEdit(e=>e&&e.id===r.data.id?{...e,status:r.data.status,next_follow_up_at:r.data.next_follow_up_at,follow_up_notes:r.data.follow_up_notes}:e);void load();}}/>}
+              :<LeadFollowupPanel leadId={edit.id} quotationId={edit.converted_quotation_id} open={isOpenLead(edit.status)} names={names} onLogged={async()=>{const r=await (supabase as any).from("sales_leads").select("*").eq("id",edit.id).single();if(!r.error)setEdit(e=>e&&e.id===r.data.id?{...e,status:r.data.status,next_follow_up_at:r.data.next_follow_up_at,follow_up_notes:r.data.follow_up_notes}:e);void load();}}/>}
             </div>
           </DetailSection>
           {!isNew&&edit.status!=="converted"&&<DetailSection icon={Flag} title="Status">

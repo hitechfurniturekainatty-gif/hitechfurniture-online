@@ -25,6 +25,7 @@ import { AttachmentThumbStrip } from "@/components/admin/AttachmentThumbStrip";
 import { QuotationItemMediaStack } from "@/components/admin/QuotationItemMediaStack";
 import { ContactPicker } from "@/components/admin/ContactPicker";
 import { useAuth } from "@/hooks/useAuth";
+import { mergedQuotationItemNotes } from "@/lib/outputBooksNarration";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
 import { MarkDeliveredButton } from "@/components/admin/MarkDeliveredDialog";
@@ -920,13 +921,13 @@ const AdminQuotationEditor = () => {
           item_image_url: it.item_image_url,
           measurement: it.measurement,
           measurement_image_url: it.measurement_image_url,
-          catalog_text: it.catalog_text,
+          ...(!(saveQ.ob_quote_no && !it._isNew) ? { catalog_text: it.catalog_text } : {}),
           catalog_image_url: it.catalog_image_url,
           sketch_url: it.sketch_url,
           site_photos: it.site_photos,
           // Existing imported lines keep their latest Output Books quantity and price,
           // even if staff save website-only notes or photos from an older tab.
-          ...(!it.ob_line_key ? {
+          ...(!(it.ob_line_key || (saveQ.ob_quote_no && !it._isNew)) ? {
             quantity: Number(it.quantity) || 0,
             unit_price: canEditPrice ? Number(it.unit_price) || 0 : 0,
             amount: (Number(it.quantity) || 0) * (canEditPrice ? Number(it.unit_price) || 0 : 0),
@@ -1180,11 +1181,11 @@ const AdminQuotationEditor = () => {
       is_po: po,
       items: items.map((it) => ({
         description: it.description,
-        item_notes: it.item_notes,
+        item_notes: mergedQuotationItemNotes(q.ob_quote_no, it),
         item_image_url: it.item_image_url,
         measurement: it.measurement,
         measurement_image_url: it.measurement_image_url,
-        catalog_text: it.catalog_text,
+        catalog_text: q.ob_quote_no ? null : it.catalog_text,
         catalog_image_url: it.catalog_image_url,
         fulfillment_route: (it as any).fulfillment_route ?? null,
         stock_decision: (it as any).stock_decision ?? null,
@@ -2151,12 +2152,18 @@ const AdminQuotationEditor = () => {
                       updateItem(it.id, {
                         description: `${p.product_name} (${p.product_code})`,
                         item_image_url: p.product_images?.[0]?.image_url ?? p.primary_image_url ?? it.item_image_url,
-                        catalog_text: (p.product_code ?? it.catalog_text ?? "").toUpperCase(),
-                        unit_price: canEditPrice && !it.ob_line_key ? Number(p.offer_price ?? p.mrp ?? it.unit_price) : it.unit_price,
+                        catalog_text: q.ob_quote_no && !it._isNew ? it.catalog_text : (p.product_code ?? it.catalog_text ?? "").toUpperCase(),
+                        unit_price: canEditPrice && !it.ob_line_key && !(q.ob_quote_no && !it._isNew) ? Number(p.offer_price ?? p.mrp ?? it.unit_price) : it.unit_price,
                         product_id: p.id,
                       });
                     }}
                   />
+                  {q.ob_quote_no && it.catalog_text?.trim() && (
+                    <div className="rounded-md border bg-muted/40 px-2 py-1.5 text-sm">
+                      <span className="block text-xs font-medium text-muted-foreground">Output Books item note</span>
+                      <p className="whitespace-pre-wrap">{it.catalog_text}</p>
+                    </div>
+                  )}
                   {(it.item_notes || noteOpenIds.has(it._clientKey)) ? (
                   <Textarea
                     rows={2}
@@ -2214,7 +2221,7 @@ const AdminQuotationEditor = () => {
                       min={1}
                       step={1}
                       value={it.quantity || ""}
-                      readOnly={Boolean(it.ob_line_key)}
+                      readOnly={Boolean(it.ob_line_key || (q.ob_quote_no && !it._isNew))}
                       onChange={(e) => {
                         const raw = e.target.value;
                         const n = raw === "" ? 0 : Math.max(1, Math.floor(Number(raw)));
@@ -2235,7 +2242,7 @@ const AdminQuotationEditor = () => {
                         min={0}
                         step="0.01"
                         value={it.unit_price || ""}
-                        readOnly={Boolean(it.ob_line_key)}
+                        readOnly={Boolean(it.ob_line_key || (q.ob_quote_no && !it._isNew))}
                         onChange={(e) => updateItem(it.id, { unit_price: Number(e.target.value) || 0 })}
                         disabled={!canEditPrice}
                         onFocus={(e) => e.currentTarget.select()}
@@ -2278,7 +2285,7 @@ const AdminQuotationEditor = () => {
                   min={1}
                   step={1}
                   value={it.quantity || ""}
-                  readOnly={Boolean(it.ob_line_key)}
+                  readOnly={Boolean(it.ob_line_key || (q.ob_quote_no && !it._isNew))}
                   onChange={(e) => {
                     const raw = e.target.value;
                     const n = raw === "" ? 0 : Math.max(1, Math.floor(Number(raw)));
@@ -2296,7 +2303,7 @@ const AdminQuotationEditor = () => {
                     min={0}
                     step="0.01"
                     value={it.unit_price || ""}
-                    readOnly={Boolean(it.ob_line_key)}
+                    readOnly={Boolean(it.ob_line_key || (q.ob_quote_no && !it._isNew))}
                     onChange={(e) => updateItem(it.id, { unit_price: Number(e.target.value) || 0 })}
                     disabled={!canEditPrice}
                     onFocus={(e) => e.currentTarget.select()}
