@@ -27,7 +27,7 @@ describe("creditor job sheets", () => {
       { ...wardrobe, quotation_item_id: "line-3", quotation_id: "quote-2", item_text: "Different order bed" },
       { ...wardrobe, quotation_item_id: "line-4", status: "cancelled", item_text: "Cancelled table" },
       { ...wardrobe, quotation_item_id: "line-5", supplier_name: " acp  furniture ", status: "received",
-        expected_on: "2026-12-24", item_text: "Custom side table" },
+        expected_on: "2026-12-24", quotation_items: { description: "Custom side table" } },
     ];
     expect(creditorPdfGroups(inputs).map(g => g.count)).toEqual([2, 1, 1]);
     const sheet = creditorPdfForOrder(inputs, "ACP FURNITURE", "quote-1");
