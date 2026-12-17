@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { creditorWaitingReport, groupCreditorQuotations } from "./creditorQuotationGroups";
 
 const order = (quote: string | null, description: string, status = "ordered", due = "2026-12-28") => ({
