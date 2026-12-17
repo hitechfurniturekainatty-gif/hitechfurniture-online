@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -117,11 +118,7 @@ const AdminMyTrips = () => {
             .select("id, quotation_id, description, quantity, measurement, item_image_url, sketch_url, delivered_at")
             .in("quotation_id", qids)
             .order("display_order", { ascending: true }),
-          (supabase as any)
-            .from("receivables")
-            .select("quotation_id,pending_amount,source")
-            .in("quotation_id", qids)
-            .eq("source", "quotation"),
+          readQuotationBalances(qids),
         ]);
         if (quotesError || itemsError || balanceError) throw quotesError || itemsError || balanceError;
         setQuotes((qs ?? []) as Q[]);

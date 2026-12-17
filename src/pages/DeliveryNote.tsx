@@ -1,5 +1,6 @@
 import { handoffItemEligible } from "@/lib/deliveryHandoffSelection";
 import { Checkbox } from "@/components/ui/checkbox";
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,11 +59,11 @@ const DeliveryNote = () => {
     const [{ data: quote, error: e1 }, { data: lines, error: e2 }, ledger, readiness] = await Promise.all([
       (supabase as any).from("quotations").select("id,quotation_id,party_name,party_place,party_phone,party_address,delivery_place,expected_delivery_date,notes,status,commercial_status,document_type,deleted_at,delivery_route_id,advance_amount,total,dispatch_vehicle,dispatch_vehicle_number,dispatch_driver_name,dispatch_driver_phone").eq("id", quoteId).maybeSingle(),
       (supabase as any).from("quotation_items").select("id,description,quantity,measurement,catalog_text,item_image_url,catalog_image_url,measurement_image_url,display_order,fulfillment_route,stock_decision,delivered_at,ordered_qty,cancelled_qty").eq("quotation_id", quoteId).order("display_order", { ascending: true }),
-      supabase.from("receivables").select("pending_amount").eq("quotation_id", quoteId).eq("source", "quotation").maybeSingle(),
+      readQuotationBalances([quoteId]),
       supabase.from("warehouse_order_items").select("id,warehouse_ready,order_confirmed,delivered_at").eq("quotation_id",quoteId),
     ]);
-    if (ledger.error) { toast({ title: "Could not verify collection balance", description: ledger.error.message, variant: "destructive" }); setLoading(false); navigate(-1); return; }
-    setLedgerBalance(ledger.data ? Math.max(Number(ledger.data.pending_amount), 0) : null);
+    if (ledger.error || !ledger.data?.length) { toast({ title: "Could not verify collection balance", description: ledger.error?.message, variant: "destructive" }); setLoading(false); navigate(-1); return; }
+    setLedgerBalance(ledger.data ? Math.max(Number(ledger.data[0].pending_amount), 0) : null);
     if (e1 || !quote) { toast({ title: "Delivery note not found", variant: "destructive" }); navigate(-1); return; }
     if (e2 || readiness.error) { toast({ title: "Could not verify delivery items", description: e2?.message || readiness.error?.message, variant: "destructive" }); setQ(null);setLoading(false);return; }
     const readyIds=(lines??[]).filter((item: Item)=>handoffItemEligible(quote,item,(readiness.data??[]).find(r=>r.id===item.id))).map((item: Item)=>item.id);

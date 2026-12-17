@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -60,16 +61,18 @@ function MarkDeliveredDialog({ quotationId, onClose, onDone }: { quotationId: st
   useEffect(() => {
     let off = false;
     (async () => {
-      const [q, it, pr] = await Promise.all([
+      const [q, it, pr, ledger] = await Promise.all([
         db.from("quotations").select("quotation_id,party_name,party_place,total,advance_amount").eq("id", quotationId).maybeSingle(),
         db.from("quotation_items").select("id,description,quantity,delivered_at").eq("quotation_id", quotationId).order("created_at", { ascending: true }),
         db.from("profiles").select("user_id,display_name"),
+        readQuotationBalances([quotationId]),
       ]);
       if (off) return;
       if (q.error || it.error) { toast.error(q.error?.message || it.error?.message || "Could not load the order"); closeRef.current(); return; }
+      if (ledger.error || !ledger.data?.length) { toast.error("Could not verify the collection balance."); closeRef.current(); return; }
       const rows = (it.data ?? []) as Item[];
       setHead({ code: q.data?.quotation_id ?? "", name: q.data?.party_name ?? "Customer", place: q.data?.party_place ?? "",
-        balance: Math.max(Number(q.data?.total ?? 0) - Number(q.data?.advance_amount ?? 0), 0) });
+        balance: Number(ledger.data[0].pending_amount) });
       setItems(rows);
       setPicked(new Set(rows.filter((r) => !r.delivered_at).map((r) => r.id)));
       setPeople(((pr.data ?? []) as Person[]).filter((p) => p.user_id).sort((a, b) => (a.display_name ?? "").localeCompare(b.display_name ?? "")));

@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, MapPin, Phone, Printer, RefreshCw } from "lucide-react";
@@ -73,8 +74,9 @@ export default function AdminLoadingSheet() {
       const routeIds = [...new Set(rows.map((r) => r.delivery_route_id).filter(Boolean))] as string[];
       const [routes, ledger] = await Promise.all([
         routeIds.length ? supabase.from("delivery_routes").select("id, name").in("id", routeIds) : Promise.resolve({ data: [], error: null }),
-        qIds.length ? supabase.from("receivables").select("quotation_id, pending_amount").eq("source", "quotation").in("quotation_id", qIds) : Promise.resolve({ data: [], error: null }),
+        qIds.length ? readQuotationBalances(qIds) : Promise.resolve({ data: [], error: null }),
       ]);
+      if (ledger.error) throw ledger.error;
       const routeNames = new Map(((routes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]));
       const balances = new Map(((ledger.data ?? []) as { quotation_id: string | null; pending_amount: number }[])
         .filter((r) => r.quotation_id).map((r) => [r.quotation_id!, Number(r.pending_amount)]));

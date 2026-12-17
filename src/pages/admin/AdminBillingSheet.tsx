@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Copy, Loader2, Printer } from "lucide-react";
@@ -45,7 +46,7 @@ export default function AdminBillingSheet() {
         (supabase as any).from("quotations").select("id,quotation_id,ob_quote_no,party_name,party_place,party_phone,party_address,delivery_place,expected_delivery_date,quotation_date,salesperson_name,subtotal,discount_amount,gst_percent,gst_amount,total,advance_amount,notes,commercial_status,confirmed_at").eq("id", id).maybeSingle(),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (supabase as any).from("quotation_items").select("id,display_order,product_id,description,catalog_text,measurement,quantity,unit_price,amount,item_notes,fulfillment_route,stock_decision,item_image_url,catalog_image_url,measurement_image_url,cancelled_qty,ob_removed").eq("quotation_id", id).order("display_order"),
-        supabase.from("receivables").select("pending_amount").eq("quotation_id", id).eq("source", "quotation").maybeSingle(),
+        readQuotationBalances([id]),
       ]);
       if (qr.error || !qr.data) { toast.error("Quotation not found"); setLoading(false); return; }
       const list = ((ir.data ?? []) as It[]).filter((i) => !i.ob_removed);
@@ -54,9 +55,10 @@ export default function AdminBillingSheet() {
         const pr = await supabase.from("products").select("id, product_code").in("id", pids);
         setCodes(new Map((pr.data ?? []).map((p) => [p.id, p.product_code])));
       }
+      if (lr.error || !lr.data?.length) { toast.error("Could not verify payment balance"); setLoading(false); return; }
       setQ(qr.data as Q);
       setItems(list);
-      setBalance(lr.data ? Number(lr.data.pending_amount) : null);
+      setBalance(lr.data ? Number(lr.data[0].pending_amount) : null);
       setLoading(false);
     })();
   }, [id]);
@@ -80,6 +82,7 @@ export default function AdminBillingSheet() {
     <div className="mx-auto max-w-4xl p-4 print:max-w-none print:p-0 sm:p-6">
       <div className="mb-4 flex flex-wrap gap-2 print:hidden">
         <Button variant="ghost" size="sm" asChild><Link to={`/admin/quotations/${q.id}/preview`}><ArrowLeft className="mr-1 h-4 w-4" />Quotation</Link></Button>
+        {q.confirmed_at && <Button variant="outline" size="sm" asChild><Link to={`/admin/quotations/${q.id}/preview#quotation-payment`}>Quotation Payments</Link></Button>}
         <Button variant="outline" size="sm" onClick={copyText}><Copy className="mr-2 h-4 w-4" />Copy text</Button>
         <Button size="sm" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print</Button>
       </div>

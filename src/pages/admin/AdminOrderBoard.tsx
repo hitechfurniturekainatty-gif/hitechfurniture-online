@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarClock, ClipboardList, IndianRupee, Loader2, PackageSearch, RefreshCw } from "lucide-react";
@@ -101,7 +102,7 @@ export default function AdminOrderBoard() {
         ids.length ? db.from("quotation_items").select("id, quotation_id, description, quantity, fulfillment_route, stock_decision, product_id, delivered_at").in("quotation_id", ids) : none,
         ids.length ? db.from("supplier_orders").select("quotation_id, quotation_item_id, supplier_name, status, progress, expected_on, planned_delivery_on").in("quotation_id", ids) : none,
         ids.length ? db.from("job_work_orders").select("quotation_id, item_ids, status, warehouse_status").in("quotation_id", ids).is("deleted_at", null) : none,
-        ids.length ? db.from("receivables").select("quotation_id, pending_amount").eq("source", "quotation").is("closed_at", null).in("quotation_id", ids) : none,
+        ids.length ? readQuotationBalances(ids) : none,
         people.length ? db.from("profiles").select("user_id, display_name").in("user_id", people) : none,
       ]);
       for (const r of [itemsRes, soRes, jobRes, recRes, profRes]) if (r.error) throw r.error;

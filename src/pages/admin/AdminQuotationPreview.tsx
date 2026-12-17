@@ -74,6 +74,7 @@ type Quotation = {
   advance_amount: number;
   discount_amount: number;
   status: string;
+  commercial_status?: string | null;
   notes: string | null;
   terms: string | null;
   show_seal_sign?: boolean | null;
@@ -92,6 +93,9 @@ type Worker = {
 
 const fmtDate = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+import { readQuotationBalances } from "@/lib/quotationPayments";
+import { QuotationPaymentControls } from "@/components/admin/QuotationPaymentControls";
 
 const AdminQuotationPreview = () => {
   // Aggressive compression for WhatsApp share — photos display tiny in the PDF,
@@ -113,6 +117,23 @@ const AdminQuotationPreview = () => {
   const [items, setItems] = useState<QItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
+  useEffect(() => {
+    if (!loading && window.location.hash === "#quotation-payment") document.getElementById("quotation-payment")?.scrollIntoView();
+  }, [loading, id]);
+  const [paymentBalance, setPaymentBalance] = useState<number | null>(null);
+  const [balanceUnavailable, setBalanceUnavailable] = useState(false);
+  const confirmedPaymentOrder = !!q && ["finalized", "delivered", "completed"].includes(q.status ?? "") && !["closed", "lost", "cancelled"].includes(q.commercial_status ?? "");
+  useEffect(() => {
+    if (!id || !(isOfficeStaff || isDelivery || isWarehouse)) return;
+    let active = true;
+    setPaymentBalance(null); setBalanceUnavailable(false);
+    void readQuotationBalances([id]).then(({ data, error }: {data: {pending_amount: number}[] | null; error: unknown}) => {
+      if (!active) return;
+      setBalanceUnavailable(!!error);
+      if (data?.length) setPaymentBalance(Number(data[0].pending_amount));
+    });
+    return () => { active = false; };
+  }, [id, isOfficeStaff, isDelivery, isWarehouse]);
 
   // The PDF/JPG tools are a large download (~8 s on a slow line). Fetch them
   // in the background once the page is idle so Share / Export starts at once.
@@ -184,11 +205,12 @@ const AdminQuotationPreview = () => {
   const gstAmount = Math.round(taxable * ((q?.gst_percent ?? 0) / 100) * 100) / 100;
   const grandTotal = taxable + gstAmount;
   const advance = Math.max(0, Number(q?.advance_amount) || 0);
-  const balance = Math.max(0, grandTotal - advance);
+  const balance = paymentBalance ?? Math.max(0, grandTotal - advance);
 
   const showDiscount = discount > 0;
   const showGst = (q?.gst_percent ?? 0) > 0 && gstAmount > 0;
   const showAdvance = advance > 0;
+  const showPaymentStatus = !!q && ["finalized", "delivered", "completed"].includes(q.status ?? "");
   const hasAnyPrice = items.some((i) => Number(i.unit_price) > 0);
 
   const handleEdit = () => navigate(`/admin/quotations/${id}`);
@@ -324,7 +346,7 @@ const AdminQuotationPreview = () => {
         return;
       }
 
-      const balanceLine = advance > 0
+      const balanceLine = advance > 0 || showPaymentStatus
         ? `Total: ${formatINR(grandTotal)}\nAdvance Received: ${formatINR(advance)}\nBalance Due: ${formatINR(balance)}`
         : `Total: ${formatINR(grandTotal)}`;
       const msg = po
@@ -869,7 +891,7 @@ const AdminQuotationPreview = () => {
             Warehouse + delivery get just Advance / Balance so they can confirm
             collection without seeing item-level pricing or margins. */}
         {hasAnyPrice && !po && canSeePrices && (
-          <section className="px-5 pb-2 sm:px-8 a4:px-8">
+          <section id="quotation-payment" className="scroll-mt-24 px-5 pb-2 sm:px-8 a4:px-8">
             <div className="ml-auto w-full max-w-sm overflow-hidden rounded-lg border border-[#E6CDB5] bg-[#FDF6EE] text-sm">
               <div className="flex justify-between px-4 py-2">
                 <span className="text-slate-600">Subtotal (INR)</span>
@@ -891,7 +913,7 @@ const AdminQuotationPreview = () => {
                 <span className="flex-1 px-4 py-3 text-[#5E2D05]">Total Amount (INR)</span>
                 <span className="flex items-center bg-[#5E2D05] px-4 font-mono tabular-nums text-white">{formatINR(grandTotal)}</span>
               </div>
-              {showAdvance && (
+              {(showAdvance || showPaymentStatus) && (
                 <>
                   <div className="flex justify-between border-t border-slate-100 px-4 py-2">
                     <span className="text-slate-600">Advance Received (INR)</span>
@@ -899,9 +921,12 @@ const AdminQuotationPreview = () => {
                   </div>
                   <div className="flex justify-between border-t border-slate-100 bg-amber-50 px-4 py-2 font-semibold">
                     <span>Balance Due</span>
-                    <span className="font-mono tabular-nums">{formatINR(balance)}</span>
+                    <span className="font-mono tabular-nums">{balanceUnavailable ? "Unavailable" : formatINR(balance)}</span>
                   </div>
                 </>
+              )}
+              {isOfficeStaff && showPaymentStatus && paymentBalance !== null && (
+                <QuotationPaymentControls key={q.id} quotationId={q.id} code={q.quotation_id} customer={q.party_name} balance={confirmedPaymentOrder ? balance : 0} onBalance={setPaymentBalance} />
               )}
             </div>
           </section>

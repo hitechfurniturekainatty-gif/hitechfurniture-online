@@ -1,3 +1,4 @@
+import { readQuotationBalances } from "@/lib/quotationPayments";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -26,6 +27,7 @@ type PendingQ = {
   commercial_status?: string | null;
   total: number;
   advance_amount: number;
+  balance: number;
   expected_delivery_date: string | null;
   ready: boolean;
   assignedTrip: boolean;
@@ -109,6 +111,10 @@ const AdminLogistics = () => {
       itemNames.set(x.quotation_id, arr);
     }
 
+    const ids = (q ?? []).map(row => row.id);
+    const ledger = ids.length ? await readQuotationBalances(ids) : {data: [], error: null};
+    if (ledger.error) { toast({ title: "Could not verify collection balances", variant: "destructive" }); setPending([]); setLoading(false); return; }
+    const balances = new Map<string, number>((ledger.data ?? []).map((r: {quotation_id: string; pending_amount: number}) => [r.quotation_id, Number(r.pending_amount)]));
     const rows = ((q ?? []) as any[])
       .filter((x) => x.status !== "delivered")
       .map((x) => {
@@ -117,6 +123,7 @@ const AdminLogistics = () => {
           ...x,
           advance_amount: Number(x.advance_amount ?? 0),
           total: Number(x.total ?? 0),
+          balance: balances.get(x.id) ?? Math.max(Number(x.total ?? 0)-Number(x.advance_amount ?? 0), 0),
           ready: !!rr && rr.total > 0 && rr.ready > 0,
           assignedTrip: activeTripQids.has(x.id),
           items: itemNames.get(x.id) ?? [],
@@ -173,8 +180,8 @@ const AdminLogistics = () => {
       .sort((a, b) => {
         const due = dayKey(a.expected_delivery_date) - dayKey(b.expected_delivery_date);
         if (due !== 0) return due;
-        const balanceA = Math.max(a.total - a.advance_amount, 0);
-        const balanceB = Math.max(b.total - b.advance_amount, 0);
+        const balanceA = a.balance;
+        const balanceB = b.balance;
         return balanceB - balanceA;
       });
 
@@ -258,7 +265,7 @@ const AdminLogistics = () => {
                 .sort((a, b) => dayKey(a.expected_delivery_date) - dayKey(b.expected_delivery_date))
                 .map((p) => {
                   const r = routes.find((x) => x.id === p.delivery_route_id);
-                  const balance = Math.max(p.total - p.advance_amount, 0);
+                  const balance = p.balance;
                   const due = dueLabel(p.expected_delivery_date);
                   return <Card key={p.id}><CardContent className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
