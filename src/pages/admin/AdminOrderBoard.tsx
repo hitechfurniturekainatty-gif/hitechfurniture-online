@@ -99,7 +99,7 @@ export default function AdminOrderBoard() {
       const none = Promise.resolve({ data: [], error: null });
       const [itemsRes, soRes, jobRes, recRes, profRes] = await Promise.all([
         ids.length ? db.from("quotation_items").select("id, quotation_id, description, quantity, fulfillment_route, stock_decision, product_id, delivered_at").in("quotation_id", ids) : none,
-        ids.length ? db.from("supplier_orders").select("quotation_id, quotation_item_id, supplier_name, status, progress, expected_on").in("quotation_id", ids) : none,
+        ids.length ? db.from("supplier_orders").select("quotation_id, quotation_item_id, supplier_name, status, progress, expected_on, planned_delivery_on").in("quotation_id", ids) : none,
         ids.length ? db.from("job_work_orders").select("quotation_id, item_ids, status, warehouse_status").in("quotation_id", ids).is("deleted_at", null) : none,
         ids.length ? db.from("receivables").select("quotation_id, pending_amount").eq("source", "quotation").is("closed_at", null).in("quotation_id", ids) : none,
         people.length ? db.from("profiles").select("user_id, display_name").in("user_id", people) : none,
@@ -235,17 +235,18 @@ export default function AdminOrderBoard() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {r.items.length === 0 && <span className="text-xs text-muted-foreground">No items on this quotation yet.</span>}
-                    {r.items.map(({ item, state, supplier, expected_on, lateDays }) => (
+                    {r.items.map(({ item, state, supplier, expected_on, lateDays, plannedDeliveryOn }) => (
                       <span key={item.id} className={`rounded-md border px-2 py-1 text-xs ${CHIP[state]}`}>
                         <span className="font-medium">{itemName(item)}{Number(item.quantity ?? 1) > 1 ? ` × ${Number(item.quantity)}` : ""}</span>
                         {" · "}
                         {state === "with_creditor" ? `${supplier}, by ${fmt(expected_on)}`
                           : state === "creditor_late" ? `${supplier}, ${lateDays} day${lateDays === 1 ? "" : "s"} late`
+                            : state === "arrived" && plannedDeliveryOn ? STATE_LABEL[state] + " · delivery planned " + fmt(plannedDeliveryOn)
                             : STATE_LABEL[state]}
                       </span>
                     ))}
                   </div>
-                  {r.items.some((i) => i.state === "not_ordered" || i.state === "creditor_late") && (
+                  {r.items.some((i) => ["not_ordered", "creditor_late", "with_creditor", "arrived"].includes(i.state)) && (
                     <Link to={`/admin/supplier-orders?q=${r.q.id}`} className="mt-2 inline-block text-xs font-medium text-primary hover:underline">Open in Supplier Orders →</Link>
                   )}
                 </div>

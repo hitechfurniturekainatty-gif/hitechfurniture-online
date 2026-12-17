@@ -14,6 +14,7 @@ import { indiaDateKey } from "@/lib/deliveryPlanning";
 import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type MessageLang, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
+import { creditorKey, loadWorkCreditors, registerWorkCreditor, type WorkCreditor } from "@/lib/workCreditors";
 
 // Supplier Orders: every custom piece (and stock purchase) ordered from a supplier, with the
 // date the supplier promised. "Not ordered yet" lists confirmed custom items nobody has
@@ -76,6 +77,10 @@ function SupplierOrdersPage() {
   const [toBuy, setToBuy] = useState<StockToBuy[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [creditors, setCreditors] = useState<WorkCreditor[]>([]);
+  const [newCreditor, setNewCreditor] = useState<{ name: string; phone: string } | null>(null);
+  const [creditorSearch, setCreditorSearch] = useState("");
+  const [directoryError, setDirectoryError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowUp | null>(null);
   const [dayFor, setDayFor] = useState<Record<string, string>>({});
@@ -85,18 +90,20 @@ function SupplierOrdersPage() {
   const load = async () => {
     setLoading(true);
     const since = addDays(today, -60);
-    const [a, b, c] = await Promise.all([
+    const [a, b, c, directory] = await Promise.all([
       db.rpc("custom_items_not_ordered"),
       db.from("supplier_orders")
         .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,progress,supplier_phone,last_followup_on,followup_note,next_followup_on,planned_delivery_on,customer_told_at,quotations(quotation_id,party_name,party_place,party_phone,expected_delivery_date),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
         .or(`status.eq.ordered,updated_at.gte.${since},and(status.eq.received,customer_told_at.is.null,quotation_id.not.is.null)`)
         .order("expected_on", { ascending: true }).limit(500),
       db.rpc("stock_items_to_buy"),
+      loadWorkCreditors().then(data => ({ data, error: "" })).catch((error: Error) => ({ data: [] as WorkCreditor[], error: error.message })),
     ]);
     if (a.error) toast.error(a.error.message); else setTodo(a.data ?? []);
     if (b.error) toast.error(b.error.message); else setOrders(b.data ?? []);
     // Older database without the helper: just show nothing here.
     setToBuy(c.error ? [] : (c.data ?? []));
+    setCreditors(directory.data); setDirectoryError(directory.error);
     setLoading(false);
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,7 +121,12 @@ function SupplierOrdersPage() {
     })();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const suppliers = useMemo(() => Array.from(new Set(orders.map((o) => o.supplier_name.trim()))).sort(), [orders]);
+  const suppliers = useMemo(() => {
+    const names = new Map<string, string>();
+    orders.forEach(o => names.set(creditorKey(o.supplier_name), o.supplier_name.trim()));
+    creditors.forEach(c => names.set(creditorKey(c.vendor_name), c.vendor_name.trim()));
+    return [...names.values()].sort((a, b) => a.localeCompare(b));
+  }, [orders, creditors]);
   const inQuote = <T extends { quotation_id: string | null }>(rows: T[]) => onlyQuote ? rows.filter((r) => r.quotation_id === onlyQuote) : rows;
   const todoRows = inQuote(todo);
   const buyRows = onlyQuote ? toBuy.filter((r) => (r.orders ?? []).some((o) => o.quotation_id === onlyQuote)) : toBuy;
@@ -127,20 +139,41 @@ function SupplierOrdersPage() {
   const callDue = (o: Order) => o.expected_on <= today || (!!o.next_followup_on && o.next_followup_on <= today);
   const phoneOf = useMemo(() => {
     const m: Record<string, string> = {};
-    [...orders].sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach((o) => { if (o.supplier_phone) m[o.supplier_name.trim().toLowerCase()] = o.supplier_phone; });
+    [...orders].sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach((o) => { if (o.supplier_phone) m[creditorKey(o.supplier_name)] = o.supplier_phone; });
+    creditors.forEach(c => { if (c.work_phone) m[creditorKey(c.vendor_name)] = c.work_phone; });
     return m;
-  }, [orders]);
+  }, [orders, creditors]);
   const byCreditor = (() => {
     const g = new Map<string, Order[]>();
-    waiting.forEach((o) => { const k = o.supplier_name.trim(); g.set(k, [...(g.get(k) ?? []), o]); });
-    return Array.from(g.entries()).map(([name, rows]) => ({
-      name, rows, phone: phoneOf[name.toLowerCase()] ?? null,
+    waiting.forEach((o) => { const k = creditorKey(o.supplier_name); g.set(k, [...(g.get(k) ?? []), o]); });
+    return Array.from(g.entries()).map(([key, rows]) => ({
+      name: suppliers.find(s => creditorKey(s) === key) ?? rows[0].supplier_name, rows, phone: phoneOf[key] ?? null,
       late: rows.filter((o) => o.expected_on < today).length,
       due: rows.filter(callDue).length,
       ready: rows.filter((o) => o.progress === "ready").length,
     })).sort((a, b) => b.due - a.due || b.late - a.late || a.name.localeCompare(b.name));
   })();
   const callsDue = byCreditor.filter((c) => c.due > 0).length;
+  const directoryRows = [
+    ...byCreditor,
+    ...(!onlyQuote ? creditors.filter(c => !byCreditor.some(g => creditorKey(g.name) === creditorKey(c.vendor_name)))
+      .map(c => ({ name: c.vendor_name, phone: c.work_phone || phoneOf[creditorKey(c.vendor_name)], rows: [] as Order[], late: 0, due: 0, ready: 0 })) : []),
+  ].filter(c => !creditorSearch.trim() || creditorKey(c.name).includes(creditorKey(creditorSearch)));
+  const openNewCreditor = () => setNewCreditor({ name: draft?.supplier ?? "", phone: draft?.phone ?? "" });
+  const addCreditor = async () => {
+    if (!newCreditor || busy === "creditor") return;
+    setBusy("creditor");
+    try {
+      const entry = await registerWorkCreditor(newCreditor.name, newCreditor.phone);
+      setCreditors(rows => [...rows.filter(c => creditorKey(c.vendor_name) !== creditorKey(entry.vendor_name)), entry]);
+      if (draft) setDraft({ ...draft, supplier: entry.vendor_name, phone: entry.work_phone ?? newCreditor.phone });
+      else { setCreditorSearch(entry.vendor_name); setTab("creditor"); }
+      setNewCreditor(null);
+      toast.success("Creditor saved. No worker account was created.");
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally { setBusy(null); }
+  };
   // Arrived pieces grouped by customer order, with what is still at a creditor for that order.
   const arrived = (() => {
     const g = new Map<string, Order[]>();
@@ -170,18 +203,26 @@ function SupplierOrdersPage() {
     qty: "1", supplier: "", phone: "", ordered_on: today, expected_on: addDays(today, 7), note: "" });
 
   const save = async () => {
-    if (!draft) return;
+    if (!draft || busy === "save") return;
     if (!draft.supplier.trim()) return toast.error("Supplier-ന്റെ പേര് എഴുതുക");
     if (!draft.quotation_item_id && !draft.item_text.trim()) return toast.error("എന്താണ് order ചെയ്തത് എന്ന് എഴുതുക");
     if (!(Number(draft.qty) > 0)) return toast.error("Quantity ശരിയല്ല");
     if (draft.expected_on < draft.ordered_on) return toast.error("വരേണ്ട തീയതി order തീയതിക്ക് മുമ്പാകരുത്");
     if (draft.ordered_on > today) return toast.error("Order തീയതി ഭാവിയിലാകരുത്");
     setBusy("save");
+    let creditor: WorkCreditor;
+    try {
+      creditor = await registerWorkCreditor(draft.supplier, draft.phone);
+    } catch (error) {
+      setBusy(null);
+      return toast.error((error as Error).message);
+    }
     const { error } = await db.from("supplier_orders").insert({
+      creditor_id: creditor.id,
       quotation_id: draft.quotation_id, quotation_item_id: draft.quotation_item_id, product_id: draft.product_id,
-      supplier_name: draft.supplier.trim(), item_text: draft.item_text.trim() || null, qty: Number(draft.qty),
+      supplier_name: creditor.vendor_name, item_text: draft.item_text.trim() || null, qty: Number(draft.qty),
       ordered_on: draft.ordered_on, expected_on: draft.expected_on, note: draft.note.trim() || null,
-      supplier_phone: draft.phone.trim() || phoneOf[draft.supplier.trim().toLowerCase()] || null,
+      supplier_phone: draft.phone.trim() || creditor.work_phone || phoneOf[creditorKey(draft.supplier)] || null,
       // First chase two days before the promised date (or on it, for short promises).
       next_followup_on: addDays(draft.expected_on, -2) > draft.ordered_on ? addDays(draft.expected_on, -2) : draft.expected_on,
     });
@@ -193,10 +234,10 @@ function SupplierOrdersPage() {
 
   const update = async (o: Order, patch: Partial<Pick<Order, "status" | "expected_on" | "progress">>, ok: string) => {
     setBusy(o.id);
-    const { error } = await db.from("supplier_orders").update(patch).eq("id", o.id);
+    const { data, error } = await db.from("supplier_orders").update(patch).eq("id", o.id).eq("status", o.status).select("id").maybeSingle();
     setBusy(null);
     if (error) return toast.error(error.message);
-    toast.success(ok); void load();
+    if (!data) { toast.error("This order changed. Please check its current status."); void load(); return; } toast.success(ok); void load();
   };
 
   const saveFollowUp = async () => {
@@ -229,7 +270,7 @@ function SupplierOrdersPage() {
       .in("id", rows.map((r) => r.id));
     setBusy(null);
     if (error) return toast.error(error.message);
-    toast.success(`Saved. ${fmt(day)} delivery, Delivery page-ൽ plan ചെയ്യുക.`); void load();
+    toast.success("Delivery plan saved on the supplier order."); void load(); void load();
   };
 
   return (
@@ -247,7 +288,7 @@ function SupplierOrdersPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><RefreshCw className="mr-2 h-4 w-4" />Refresh</>}</Button>
-            <Button onClick={startBlank}><PackagePlus className="mr-2 h-4 w-4" />New supplier order</Button>
+            <Button variant="outline" onClick={openNewCreditor}>Add creditor</Button><Button onClick={startBlank}><PackagePlus className="mr-2 h-4 w-4" />New supplier order</Button>
           </div>
         </div>
 
@@ -277,7 +318,7 @@ function SupplierOrdersPage() {
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="todo">Not ordered yet ({todoCount})</TabsTrigger>
             <TabsTrigger value="waiting">Waiting ({waiting.length})</TabsTrigger>
-            <TabsTrigger value="creditor">By creditor ({byCreditor.length})</TabsTrigger>
+            <TabsTrigger value="creditor">By creditor ({byCreditor.length} with pending work)</TabsTrigger>
             <TabsTrigger value="arrived">Arrived ({arrived.length})</TabsTrigger>
             <TabsTrigger value="done">Done ({done.length})</TabsTrigger>
           </TabsList>
@@ -363,9 +404,9 @@ function SupplierOrdersPage() {
                       <Button size="sm" variant="outline" disabled={busy === o.id} onClick={() => openFollow(o)}>
                         <PhoneCall className="mr-1 h-4 w-4" />Followed up
                       </Button>
-                      {(o.supplier_phone || phoneOf[o.supplier_name.trim().toLowerCase()]) && (
+                      {(o.supplier_phone || phoneOf[creditorKey(o.supplier_name)]) && (
                         <Button size="sm" variant="ghost" asChild>
-                          <a href={`tel:${o.supplier_phone || phoneOf[o.supplier_name.trim().toLowerCase()]}`}><Phone className="mr-1 h-4 w-4" />Call</a>
+                          <a href={`tel:${o.supplier_phone || phoneOf[creditorKey(o.supplier_name)]}`}><Phone className="mr-1 h-4 w-4" />Call</a>
                         </Button>
                       )}
                       <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" disabled={busy === o.id}
@@ -377,9 +418,14 @@ function SupplierOrdersPage() {
                 );
               }))}
 
-            {tab === "creditor" && (byCreditor.length === 0
+            {tab === "creditor" && <div className="flex flex-wrap items-center gap-2">
+              <Input aria-label="Search creditors" className="max-w-sm" placeholder="Search creditors" value={creditorSearch} onChange={e => setCreditorSearch(e.target.value)} />
+              <Button variant="outline" onClick={openNewCreditor}>Add creditor</Button>
+              {directoryError && <p role="status" className="text-sm text-muted-foreground">The saved directory could not load. Existing orders remain available.</p>}
+            </div>}
+            {tab === "creditor" && (directoryRows.length === 0
               ? <Empty text="ഒരു creditor-ന്റെ അടുത്തും പണി pending ഇല്ല." />
-              : byCreditor.map((c) => (
+              : directoryRows.map((c) => (
                 <div key={c.name} className={`rounded-xl border bg-card p-3 ${c.due ? "border-amber-300" : ""}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium">{c.name}</p>
@@ -389,7 +435,7 @@ function SupplierOrdersPage() {
                     {c.due > 0 && <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">Call today</Badge>}
                     <div className="ml-auto flex gap-1">
                       {c.phone && <Button size="sm" variant="outline" asChild><a href={`tel:${c.phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
-                      <Button size="sm" variant="outline" onClick={() => void copy(creditorListText(c.name, c.rows.map((o) => ({ what: orderWhat(o), qty: Number(o.qty), expected_on: o.expected_on }))), "List copied. Creditor-ന് അയക്കാം.")}>
+                      <Button disabled={!c.rows.length} size="sm" variant="outline" onClick={() => void copy(creditorListText(c.name, c.rows.map((o) => ({ what: orderWhat(o), qty: Number(o.qty), expected_on: o.expected_on }))), "List copied. Creditor-ന് അയക്കാം.")}>
                         <Copy className="mr-1 h-4 w-4" />Copy list
                       </Button>
                     </div>
@@ -406,7 +452,11 @@ function SupplierOrdersPage() {
                           <FollowLine o={o} today={today} />
                         </div>
                         <ProgressBadge p={o.progress} />
-                        <Button size="sm" variant="ghost" disabled={busy === o.id} onClick={() => openFollow(o)}>Update</Button>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button size="sm" variant="ghost" disabled={busy === o.id} onClick={() => openFollow(o)}>Update</Button>
+                          <Button size="sm" variant="outline" disabled={busy === o.id}
+                            onClick={() => void update(o, { status: "received" }, "Received. Check Arrived or Done for the next step.")}>Received</Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -503,14 +553,14 @@ function SupplierOrdersPage() {
           {draft && (
             <div className="space-y-3 text-sm">
               <div>
-                <Label htmlFor="so-supplier">Supplier</Label>
+                <div className="flex items-center justify-between gap-2"><Label htmlFor="so-supplier">Creditor / supplier</Label><Button size="sm" variant="ghost" onClick={openNewCreditor}>Add creditor</Button></div>
                 <Input id="so-supplier" list="so-suppliers" autoFocus value={draft.supplier} maxLength={120} placeholder="Supplier / creditor name"
                   onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} />
                 <datalist id="so-suppliers">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
               </div>
               <div>
                 <Label htmlFor="so-phone">Creditor phone (optional)</Label>
-                <Input id="so-phone" type="tel" inputMode="tel" maxLength={20} placeholder={phoneOf[draft.supplier.trim().toLowerCase()] || "98…"} value={draft.phone}
+                <Input id="so-phone" type="tel" inputMode="tel" maxLength={20} placeholder={phoneOf[creditorKey(draft.supplier)] || "98…"} value={draft.phone}
                   onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
               </div>
               <div>
@@ -537,6 +587,17 @@ function SupplierOrdersPage() {
             <Button variant="outline" onClick={() => setDraft(null)} disabled={busy === "save"}>Cancel</Button>
             <Button onClick={() => void save()} disabled={busy === "save"}>{busy === "save" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!newCreditor} onOpenChange={open => { if (!open && busy !== "creditor") setNewCreditor(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add creditor</DialogTitle><DialogDescription>Save the maker in the existing creditor directory. No Worker record is required.</DialogDescription></DialogHeader>
+          <form className="space-y-3" onSubmit={event => { event.preventDefault(); void addCreditor(); }}>
+            <div><Label htmlFor="new-creditor-name">Creditor name</Label><Input id="new-creditor-name" required minLength={2} maxLength={120} value={newCreditor?.name ?? ""} onChange={event => setNewCreditor(old => old && ({ ...old, name: event.target.value }))} /></div>
+            <div><Label htmlFor="new-creditor-phone">Phone (optional)</Label><Input id="new-creditor-phone" type="tel" maxLength={20} value={newCreditor?.phone ?? ""} onChange={event => setNewCreditor(old => old && ({ ...old, phone: event.target.value }))} /></div>
+            <DialogFooter><Button type="button" variant="outline" disabled={busy === "creditor"} onClick={() => setNewCreditor(null)}>Cancel</Button><Button type="submit" disabled={busy === "creditor" || (newCreditor?.name.trim().length ?? 0) < 2}>Save creditor</Button></DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 

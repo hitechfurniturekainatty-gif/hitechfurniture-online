@@ -38,6 +38,7 @@ import { shareFilesNative } from "@/lib/nativeShare";
 import { ReceiptText, Share2, Star } from "lucide-react";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { lazyImport } from "@/lib/lazyImport";
+import { assignCreditorItems, creditorKey, eligibleCreditorItem, loadWorkCreditors, type WorkCreditor } from "@/lib/workCreditors";
 
 type QItem = {
   id: string;
@@ -55,6 +56,7 @@ type QItem = {
   display_order: number;
   fulfillment_route?: string | null;
   stock_decision?: string | null;
+  product_id?: string | null; delivered_at?: string | null; cancelled_qty?: number | null;
 };
 
 type Quotation = {
@@ -133,7 +135,8 @@ const AdminQuotationPreview = () => {
   // Custom work usually goes to an outside supplier (creditor), not our own
   // worker. Staff just type the supplier's name; it is saved on first use.
   const [supplierName, setSupplierName] = useState("");
-  const [supplierOptions, setSupplierOptions] = useState<string[]>([]);
+  const [supplierOptions, setSupplierOptions] = useState<WorkCreditor[]>([]);
+  const [supplierPhone, setSupplierPhone] = useState("");
   const [jobDueDate, setJobDueDate] = useState("");
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
   const [generatingJob, setGeneratingJob] = useState(false);
@@ -409,49 +412,42 @@ const AdminQuotationPreview = () => {
     });
   };
 
-  const openAssignDialog = async () => {
+  const chooseAssignMode = (mode: "saved" | "direct") => {
+    setAssignMode(mode);
+    setSelectedItemIds(new Set(items.filter(item => mode === "saved" || eligibleCreditorItem(item)).map(item => item.id)));
+  };
+
+  const openAssignDialog = async (mode: "saved" | "direct" = "saved") => {
     if (!q) return;
-    if (items.length === 0) {
+    if (!items.length) {
       toast({ title: "No items to assign", description: "Add at least one saved item first.", variant: "destructive" });
       return;
     }
-    const { data, error } = await supabase
-      .from("workers")
-      .select("id, name, whatsapp_number, trade")
-      .eq("is_active", true)
-      .order("name");
-    if (error) {
-      toast({ title: "Workers load failed", description: error.message, variant: "destructive" });
-      return;
-    }
-    setWorkers((data ?? []) as Worker[]);
     setSelectedWorker("");
     setJobNotes("");
     setSupplierName("");
-    // Suggest "2 days before the customer's delivery date" as the date the item should reach the shop.
+    setSupplierPhone("");
     const promised = q.expected_delivery_date ? new Date(q.expected_delivery_date) : null;
-    if (promised && !isNaN(promised.getTime())) {
+    if (promised && !Number.isNaN(promised.getTime())) {
       promised.setDate(promised.getDate() - 2);
       setJobDueDate(promised.getTime() > Date.now() ? promised.toISOString().slice(0, 10) : "");
     } else {
       setJobDueDate("");
     }
-    // Known creditor names (from Busy) as type-ahead suggestions; fine if it fails.
-    (supabase as any).from("busy_creditors").select("vendor_name").order("vendor_name").limit(500)
-      .then(({ data: creditors }: { data: { vendor_name: string }[] | null }) => {
-        setSupplierOptions(Array.from(new Set((creditors ?? []).map((c) => (c.vendor_name || "").trim()).filter(Boolean))));
-      });
-    setSelectedItemIds(new Set(items.map((item) => item.id)));
-    setAssignMode("saved");
+    chooseAssignMode(mode);
     setAssignOpen(true);
+    void loadWorkCreditors().then(setSupplierOptions).catch(() => setSupplierOptions([]));
+    const { data, error } = await supabase.from("workers").select("id, name, whatsapp_number, trade")
+      .eq("is_active", true).is("deleted_at", null).order("name");
+    if (error) {
+      setWorkers([]);
+      if (mode === "saved") toast({ title: "Workers load failed", description: error.message, variant: "destructive" });
+    } else {
+      setWorkers((data ?? []) as Worker[]);
+    }
   };
 
-  // Shortcut from the action bar — open the dialog already in "Direct Share"
-  // mode so admins don't have to switch tabs.
-  const openDirectShareDialog = async () => {
-    await openAssignDialog();
-    setAssignMode("direct");
-  };
+  const openDirectShareDialog = () => openAssignDialog("direct");
 
   const generateAndAssignJob = async (format: "jpg" | "pdf" = "jpg") => {
     if (!q) return;
@@ -487,28 +483,17 @@ const AdminQuotationPreview = () => {
 
     setGeneratingJob(true);
     try {
-      // Direct share: the job is still recorded, against the supplier name typed
-      // by staff. A supplier seen for the first time is saved automatically, so
-      // nobody has to register suppliers in advance.
       if (isDirect) {
-        const existing = workers.find((w) => w.name.trim().toLowerCase() === typedSupplier.toLowerCase());
-        if (existing) {
-          worker = existing;
-        } else {
-          const { data: found } = await supabase.from("workers").select("id, name, whatsapp_number, trade")
-            .ilike("name", typedSupplier).is("deleted_at", null).limit(1);
-          if (found && found.length > 0) {
-            worker = found[0] as Worker;
-          } else {
-            const { data: created, error: createErr } = await supabase.from("workers")
-              .insert({ name: typedSupplier, whatsapp_number: "", trade: "Supplier", is_active: true, created_by: user?.id ?? null })
-              .select("id, name, whatsapp_number, trade").single();
-            if (createErr || !created) {
-              toast({ title: "Could not save supplier", description: createErr?.message ?? "Please try again.", variant: "destructive" });
-              return;
-            }
-            worker = created as Worker;
-          }
+        const ids = chosenItems.filter(eligibleCreditorItem).map(item => item.id);
+        if (ids.length !== chosenItems.length) {
+          toast({ title: "Select only undelivered custom items", variant: "destructive" });
+          return;
+        }
+        try {
+          await assignCreditorItems(q.id, ids, typedSupplier, supplierPhone, jobDueDate, jobNotes);
+        } catch (error) {
+          toast({ title: "Could not assign creditor work", description: (error as Error).message, variant: "destructive" });
+          return;
         }
       }
 
@@ -534,7 +519,7 @@ const AdminQuotationPreview = () => {
       // it as PDF or rasterised JPG.
       const pdfBlob = await generateJobWorkPdf({
         quotation_id: q.quotation_id,
-        worker_name: worker?.name ?? "Job Work",
+        worker_name: (isDirect ? typedSupplier : worker?.name) ?? "Job Work",
         date: new Date().toLocaleDateString("en-IN"),
         notes: jobNotes.trim() || null,
         items: chosenItems.map((item) => ({
@@ -552,10 +537,11 @@ const AdminQuotationPreview = () => {
         })),
       }, format === "jpg" ? COMPRESSED_PDF_OPTIONS : undefined);
 
-      const baseFilename = worker
-        ? `JobWork-${q.quotation_id}-${worker.name.replace(/\s+/g, "_")}`
+      const jobRecipient = isDirect ? typedSupplier : worker?.name;
+      const baseFilename = jobRecipient
+        ? `JobWork-${q.quotation_id}-${jobRecipient.replace(/\s+/g, "_")}`
         : `JobWork-${q.quotation_id}`;
-      const greeting = worker ? `Hi ${worker.name},` : "Hi,";
+      const greeting = jobRecipient ? `Hi ${jobRecipient},` : "Hi,";
       const msg = `${greeting}\n\nNew job work assigned. Reference: ${q.quotation_id}\nItems: ${chosenItems.length}\n\n— Hitech Furniture & Interiors`;
 
       if (isDirect) {
@@ -998,7 +984,7 @@ const AdminQuotationPreview = () => {
           {canShare && (
             <Button
               variant="secondary"
-              onClick={openAssignDialog}
+              onClick={() => void openAssignDialog()}
               disabled={sharing || generatingJob || items.length === 0}
               className="h-11 flex-1 sm:flex-initial"
             >
@@ -1084,7 +1070,7 @@ const AdminQuotationPreview = () => {
               <Label>Send to</Label>
               <RadioGroup
                 value={assignMode}
-                onValueChange={(v) => setAssignMode(v as "saved" | "direct")}
+                onValueChange={(v) => chooseAssignMode(v as "saved" | "direct")}
                 className="grid grid-cols-1 gap-2 sm:grid-cols-2"
               >
                 <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${assignMode === "saved" ? "border-primary bg-primary/5" : "border-border"}`}>
@@ -1148,29 +1134,31 @@ const AdminQuotationPreview = () => {
             {assignMode === "direct" && (
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="job-supplier">Supplier / worker name · ആർക്കാണ് കൊടുക്കുന്നത് <span className="text-destructive" aria-hidden="true">*</span></Label>
+                  <Label htmlFor="job-supplier">Creditor name <span className="text-destructive" aria-hidden="true">*</span></Label>
                   <Input
                     id="job-supplier"
                     list="job-supplier-options"
                     value={supplierName}
-                    onChange={(event) => setSupplierName(event.target.value)}
+                    onChange={(event) => { const value = event.target.value; setSupplierName(value); setSupplierPhone(supplierOptions.find(c => creditorKey(c.vendor_name) === creditorKey(value))?.work_phone ?? ""); }}
                     placeholder="Type the supplier's name"
                     autoComplete="off"
                     maxLength={120}
                   />
                   <datalist id="job-supplier-options">
-                    {Array.from(new Set([...workers.map((w) => w.name), ...supplierOptions])).map((name) => (
+                    {supplierOptions.map(({ vendor_name: name }) => (
                       <option key={name} value={name} />
                     ))}
                   </datalist>
-                  <p className="text-xs text-muted-foreground">
-                    പുതിയ supplier ആണെങ്കിൽ പേര് type ചെയ്താൽ മതി — തനിയെ save ആകും. മുമ്പ് ചേർക്കേണ്ട ആവശ്യമില്ല.
-                  </p>
+                  <p className="text-xs text-muted-foreground">Choose an existing creditor or type a new name. No worker account is created.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="job-creditor-phone">Creditor phone (optional)</Label>
+                  <Input id="job-creditor-phone" type="tel" inputMode="tel" maxLength={20} value={supplierPhone}
+                    onChange={(event) => setSupplierPhone(event.target.value)} />
                 </div>
                 <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
-                  We'll generate the worker-safe file (no prices, no customer phone) and open your
-                  phone's share sheet so you can send it to any contact or WhatsApp group. The job
-                  appears on the Production Board so it can be followed up.
+                  The custom items are recorded in <Link className="font-medium text-primary underline" to={"/admin/supplier-orders?q=" + q.id + "&tab=waiting"}>Supplier Orders</Link>.
+                  The share sheet lets you send the job file yourself. It excludes prices and the customer's phone.
                 </div>
               </div>
             )}
@@ -1183,8 +1171,9 @@ const AdminQuotationPreview = () => {
 
             <div className="space-y-2">
               <Label>Items to assign</Label>
+              {assignMode === "direct" && !items.some(eligibleCreditorItem) && <p className="text-sm text-muted-foreground">No undelivered custom items in this order.</p>}
               <div className="max-h-64 space-y-2 overflow-auto rounded-md border border-border p-3">
-                {items.map((item, index) => (
+                {items.map((item, index) => (assignMode === "direct" && !eligibleCreditorItem(item)) ? null : (
                   <label key={item.id} className="flex items-start gap-3 rounded-md border border-border/60 p-3">
                     <Checkbox
                       checked={selectedItemIds.has(item.id)}
@@ -1216,7 +1205,7 @@ const AdminQuotationPreview = () => {
             <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={generatingJob} className="w-full sm:w-auto">Cancel</Button>
             <DownloadShareMenu
               busy={generatingJob}
-              disabled={assignMode === "saved" ? (workers.length === 0 || !selectedWorker) : supplierName.trim().length < 2}
+              disabled={assignMode === "saved" ? (workers.length === 0 || !selectedWorker) : supplierName.trim().length < 2 || selectedItemIds.size === 0}
               onPdf={() => generateAndAssignJob("pdf")}
               onJpg={() => generateAndAssignJob("jpg")}
               triggerVariant="default"

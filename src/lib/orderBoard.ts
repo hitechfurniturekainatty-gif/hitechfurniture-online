@@ -10,7 +10,7 @@ export type BoardItem = {
 };
 export type BoardSupplierOrder = {
   quotation_item_id: string | null; supplier_name: string; status: "ordered" | "received" | "cancelled";
-  progress: string | null; expected_on: string;
+  progress: string | null; expected_on: string; planned_delivery_on?: string | null;
 };
 export type BoardJob = { item_ids: string[] | null; status: string | null; warehouse_status: string | null };
 
@@ -25,10 +25,14 @@ export function isCustomLine(i: Pick<BoardItem, "fulfillment_route" | "stock_dec
 }
 
 export function itemState(item: BoardItem, orders: BoardSupplierOrder[], jobs: BoardJob[], today: string):
-  { state: ItemState; supplier?: string; expected_on?: string; lateDays?: number } {
+  { state: ItemState; supplier?: string; expected_on?: string; lateDays?: number; plannedDeliveryOn?: string } {
   if (item.delivered_at) return { state: "delivered" };
   const mine = orders.filter((o) => o.quotation_item_id === item.id && o.status !== "cancelled");
-  if (mine.some((o) => o.status === "received")) return { state: "arrived" };
+  const received = mine.filter(o => o.status === "received");
+  if (received.length) {
+    const planned = received.map(o => o.planned_delivery_on).filter((d): d is string => !!d).sort()[0];
+    return { state: "arrived", supplier: received[0].supplier_name, ...(planned ? { plannedDeliveryOn: planned } : {}) };
+  }
   const open = mine.filter((o) => o.status === "ordered").sort((a, b) => a.expected_on.localeCompare(b.expected_on))[0];
   if (open) {
     const late = daysBetween(open.expected_on, today);
