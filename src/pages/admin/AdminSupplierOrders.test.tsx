@@ -6,6 +6,9 @@ const mock = vi.hoisted(() => ({
   orders: [] as Array<Record<string, unknown>>,
   todo: [] as Array<Record<string, unknown>>,
   assign: vi.fn(),
+  archived: vi.fn(),
+  archive: vi.fn(),
+  bulk: vi.fn(),
   pdf: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
@@ -16,7 +19,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/components/admin/AdminShell", () => ({ AdminShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/lib/workCreditors", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/workCreditors")>();
-  return { ...actual, registerWorkCreditor: mock.register, loadWorkCreditors: mock.directory, assignCreditorItems: mock.assign };
+  return { ...actual, registerWorkCreditor: mock.register, loadWorkCreditors: mock.directory, assignCreditorItems: mock.assign, loadArchivedWorkCreditors: mock.archived, setWorkCreditorArchived: mock.archive, bulkImportWorkCreditors: mock.bulk };
 });
 vi.mock("@/lib/quotationPdf", () => ({ generateJobWorkPdf: mock.pdf }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -45,6 +48,9 @@ beforeEach(() => {
   mock.orders = [];
   mock.todo = [];
   mock.assign.mockReset();
+  mock.archived.mockReset().mockResolvedValue([]);
+  mock.archive.mockReset();
+  mock.bulk.mockReset();
   mock.pdf.mockReset();
   mock.supplierWrites = [];
   mock.directory.mockReset().mockResolvedValue([]);
@@ -152,4 +158,30 @@ it("assigns from Not ordered yet, then creates a separate PDF from By creditor",
     cleanup();
     vi.unstubAllGlobals();
   }
+});
+
+it("bulk adds names and can remove then restore a creditor without deleting orders", async () => {
+  const entry = { id: "k", vendor_name: "Example Supplier", work_phone: null };
+  mock.directory.mockResolvedValue([entry]);
+  mock.archived.mockResolvedValue([]);
+  mock.bulk.mockResolvedValue({ added: 1, skipped: 1, unique_names: 2 });
+  mock.archive.mockImplementation(async (_name: string, removed: boolean) => {
+    mock.archived.mockResolvedValue(removed ? [entry.vendor_name] : []);
+    mock.directory.mockResolvedValue(removed ? [] : [entry]);
+  });
+  open("/admin/supplier-orders?tab=creditor");
+  fireEvent.click(await screen.findByRole("button", { name: "Manage creditors" }));
+  const dialog = screen.getByRole("dialog", { name: "Manage creditors" });
+  fireEvent.click(within(dialog).getByText("Paste supplier names"));
+  fireEvent.change(within(dialog).getByLabelText(/One name per line/), { target: { value: "Example Supplier\nSecond Supplier\nExample Supplier" } });
+  const importButton = within(dialog).getByRole("button", { name: "Import supplier names" });
+  await waitFor(() => expect(importButton).toBeEnabled());
+  fireEvent.click(importButton);
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("1 added");
+  expect(mock.bulk).toHaveBeenCalledWith(["Example Supplier", "Second Supplier"]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove", exact: true }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove from new orders" }));
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(mock.archive).toHaveBeenLastCalledWith("Example Supplier", false));
+  expect(mock.supplierWrites).toEqual([]);
 });

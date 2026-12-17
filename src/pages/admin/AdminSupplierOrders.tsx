@@ -17,7 +17,7 @@ import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 import { creditorPdfForOrder, creditorPdfGroups } from "@/lib/creditorOrderPdf";
 import { downloadBlob } from "@/lib/downloadBlob";
-import { assignCreditorItems, creditorKey, loadWorkCreditors, registerWorkCreditor, type WorkCreditor } from "@/lib/workCreditors";
+import { assignCreditorItems, bulkImportWorkCreditors, creditorKey, loadArchivedWorkCreditors, loadWorkCreditors, registerWorkCreditor, setWorkCreditorArchived, type WorkCreditor } from "@/lib/workCreditors";
 
 // Supplier Orders: every custom piece (and stock purchase) ordered from a supplier, with the
 // date the supplier promised. "Not ordered yet" lists confirmed custom items nobody has
@@ -84,6 +84,47 @@ function SupplierOrdersPage() {
   const [newCreditor, setNewCreditor] = useState<{ name: string; phone: string } | null>(null);
   const [creditorSearch, setCreditorSearch] = useState("");
   const [directoryError, setDirectoryError] = useState("");
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [manageSearch, setManageSearch] = useState("");
+  const [archived, setArchived] = useState<string[]>([]);
+  const [directoryBusy, setDirectoryBusy] = useState(false);
+  const [pasteNames, setPasteNames] = useState("");
+  const [importSummary, setImportSummary] = useState("");
+  const [archiveCandidate, setArchiveCandidate] = useState<string | null>(null);
+
+  async function refreshDirectory() {
+    const [activeNames, removedNames] = await Promise.all([loadWorkCreditors(), loadArchivedWorkCreditors()]);
+    setCreditors(activeNames);
+    setArchived(removedNames);
+  }
+  async function openDirectory() {
+    setDirectoryOpen(true);
+    setDirectoryBusy(true);
+    try { await refreshDirectory(); } catch { toast.error("Could not load the creditor directory."); }
+    finally { setDirectoryBusy(false); }
+  }
+  async function updateArchive(name: string, remove: boolean) {
+    setDirectoryBusy(true);
+    try {
+      await setWorkCreditorArchived(name, remove);
+      await refreshDirectory();
+      setArchiveCandidate(null);
+      toast.success(remove ? "Removed from new orders. Existing orders are unchanged." : "Creditor restored.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not update creditor."); }
+    finally { setDirectoryBusy(false); }
+  }
+  async function importDirectory() {
+    const names = [...new Set(pasteNames.split(/\r?\n/).map(name => name.trim().replace(/\s+/g, " ")).filter(Boolean))];
+    if (!names.length || directoryBusy) return;
+    setDirectoryBusy(true);
+    try {
+      const result = await bulkImportWorkCreditors(names);
+      await refreshDirectory();
+      setPasteNames("");
+      setImportSummary(`${result.added} added. ${result.skipped} already in the list or removed earlier.`);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Import failed."); }
+    finally { setDirectoryBusy(false); }
+  }
   const [busy, setBusy] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowUp | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -538,6 +579,7 @@ function SupplierOrdersPage() {
             {tab === "creditor" && <div className="flex flex-wrap items-center gap-2">
               <Input aria-label="Search creditors" className="max-w-sm" placeholder="Search creditors" value={creditorSearch} onChange={e => setCreditorSearch(e.target.value)} />
               <Button variant="outline" onClick={openNewCreditor}>Add creditor</Button>
+              <Button variant="outline" onClick={() => void openDirectory()}>Manage creditors</Button>
               <div className="flex flex-wrap gap-1" role="group" aria-label="Creditor order filters">
                 <Button size="sm" variant={creditorFilter === "all" ? "default" : "outline"} aria-pressed={creditorFilter === "all"} onClick={() => setCreditorFilter("all")}>All creditors</Button>
                 <Button size="sm" variant={creditorFilter === "waiting" ? "default" : "outline"} aria-pressed={creditorFilter === "waiting"} onClick={() => setCreditorFilter("waiting")}>Waiting orders ({waiting.length})</Button>
@@ -692,6 +734,45 @@ function SupplierOrdersPage() {
         )}
       </div>
 
+      <Dialog open={directoryOpen} onOpenChange={(open) => { if (!directoryBusy) { setDirectoryOpen(open); if (!open) setArchiveCandidate(null); } }}>
+        <DialogContent className="max-h-[88vh] overflow-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Manage creditors</DialogTitle>
+            <DialogDescription>One list for supplier orders. Removing a creditor blocks new orders but keeps all existing orders and history.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Button type="button" variant="outline" onClick={() => { setDirectoryOpen(false); openNewCreditor(); }}>Add creditor</Button>
+            <details className="rounded-md border p-3">
+              <summary className="cursor-pointer font-medium">Paste supplier names</summary>
+              <Label className="mt-2 block" htmlFor="directory-paste">One name per line (no amounts or contacts)</Label>
+              <textarea id="directory-paste" rows={5} className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
+                value={pasteNames} onChange={event => setPasteNames(event.target.value)} />
+              <Button size="sm" onClick={() => void importDirectory()} disabled={directoryBusy || !pasteNames.trim()}>Import supplier names</Button>
+              {importSummary && <p className="mt-2 text-sm" role="status">{importSummary}</p>}
+            </details>
+            <Input aria-label="Find creditor to manage" placeholder="Find creditor" value={manageSearch} onChange={event => setManageSearch(event.target.value)} />
+            <ul className="max-h-64 divide-y overflow-auto rounded-md border">
+              {[...new Map([...suppliers, ...archived].map(n => [creditorKey(n), n])).values()]
+                .filter(n => creditorKey(n).includes(creditorKey(manageSearch))).sort((a, b) => a.localeCompare(b)).map(name => {
+                const isArchived = archived.some(n => creditorKey(n) === creditorKey(name));
+                return <li key={name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span>{name}{isArchived && <span className="ml-2 text-xs text-muted-foreground">(Removed)</span>}</span>
+                  {isArchived ? <Button size="sm" variant="outline" disabled={directoryBusy} onClick={() => void updateArchive(name, false)}>Restore</Button>
+                    : <Button size="sm" variant="ghost" disabled={directoryBusy} onClick={() => setArchiveCandidate(name)}>Remove</Button>}
+                </li>;
+              })}
+            </ul>
+            {archiveCandidate && <div role="group" aria-label="Confirm creditor removal" className="space-y-2 rounded-md border p-3 text-sm">
+              <p>Remove {archiveCandidate} from new orders? Existing orders will remain available.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" size="sm" disabled={directoryBusy} onClick={() => void updateArchive(archiveCandidate, true)}>Remove from new orders</Button>
+                <Button variant="outline" size="sm" disabled={directoryBusy} onClick={() => setArchiveCandidate(null)}>Cancel</Button>
+              </div>
+            </div>}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!creditorExport} onOpenChange={(open) => { if (!open && !jpgBusy) setCreditorExport(null); }}>
         {creditorExport && <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -735,7 +816,7 @@ function SupplierOrdersPage() {
                 <div className="flex items-center justify-between gap-2"><Label htmlFor="so-supplier">Creditor / supplier</Label><Button size="sm" variant="ghost" onClick={openNewCreditor}>Add creditor</Button></div>
                 <Input id="so-supplier" list="so-suppliers" autoFocus value={draft.supplier} maxLength={120} placeholder="Supplier / creditor name"
                   onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} />
-                <datalist id="so-suppliers">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
+                <datalist id="so-suppliers">{creditors.map(c => <option key={c.id} value={c.vendor_name} />)}</datalist>
               </div>
               <div>
                 <Label htmlFor="so-phone">Creditor phone (optional)</Label>

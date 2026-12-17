@@ -39,3 +39,28 @@ export async function assignCreditorItems(quote: string, items: string[], name: 
   });
   if (error || data !== items.length) throw new Error(error?.message ?? "Not all items were assigned.");
 }
+
+
+type DirectoryRpc = {
+  rpc(name: "list_archived_work_creditors"): PromiseLike<{ data: { vendor_name: string }[] | null; error: { message: string } | null }>;
+  rpc(name: "set_work_creditor_archived", args: { p_name: string; p_archived: boolean }): PromiseLike<{ error: { message: string } | null }>;
+  rpc(name: "bulk_import_work_creditors", args: { p_names: string[] }):
+    PromiseLike<{ data: { added: number; skipped: number; unique_names: number } | null; error: { message: string } | null }>;
+};
+
+const directoryDb = supabase as unknown as DirectoryRpc;
+
+export async function loadArchivedWorkCreditors() {
+  const { data, error } = await directoryDb.rpc("list_archived_work_creditors");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(entry => entry.vendor_name);
+}
+export async function setWorkCreditorArchived(name: string, archived: boolean) {
+  const { error } = await directoryDb.rpc("set_work_creditor_archived", { p_name: name, p_archived: archived });
+  if (error) throw new Error(error.message);
+}
+export async function bulkImportWorkCreditors(names: string[]) {
+  const { data, error } = await directoryDb.rpc("bulk_import_work_creditors", { p_names: names });
+  if (error || !data) throw new Error(error?.message ?? "Could not import creditors.");
+  return data;
+}

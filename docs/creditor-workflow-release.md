@@ -10,5 +10,7 @@ Use the existing Supplier Orders area. Imported Busy creditor names still appear
 5. Warehouse shows the full quotation in Waiting until every outstanding line is ready. After the final receipt it moves to Ready to Ship, not In Transit or Delivered. Staff still dispatch the full order manually.
 6. The delivery day saved under Arrived is shown against the received item on Order Board. It does not replace the promised date on the customer quotation or dispatch automatically.
 
+Under By creditor → Manage creditors, paste one supplier name per line. Existing and removed names are not imported again. Remove blocks new orders, preserves existing orders, and can be reversed with Restore.
+
 ## Rollout
-Apply the two new Supabase migrations in timestamp order in staging before publishing the frontend. Verify the confirmed-order-to-receipt flow using a test order and prove stock-labelled custom lines do not appear warehouse-ready before receipt. Verify older Worker records still work and a non-office account cannot change creditor contacts. Apply the verified migrations on production before merging and publishing the frontend. No conversion or deletion of legacy Worker records is required.
+Apply the Supabase migrations in timestamp order in staging before publishing the frontend. Verify the confirmed-order-to-receipt flow using a test order and prove stock-labelled custom lines do not appear warehouse-ready before receipt. Verify older Worker records still work and a non-office account cannot change creditor contacts. Apply the verified migrations on production before merging and publishing the frontend. No conversion or deletion of legacy Worker records is required.
