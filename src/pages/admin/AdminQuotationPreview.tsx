@@ -40,6 +40,7 @@ import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { lazyImport } from "@/lib/lazyImport";
 import { assignCreditorItems, eligibleCreditorItem } from "@/lib/workCreditors";
 import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
+import { sanitizeCreditorWorkPdf } from "@/lib/creditorOrderPdf";
 
 type QItem = {
   id: string;
@@ -524,13 +525,15 @@ const AdminQuotationPreview = () => {
       // Worker-safe PDF: generateJobWorkPdf strips prices, GST and customer
       // contact details by design, so the same blob is safe whether we deliver
       // it as PDF or rasterised JPG.
-      const pdfBlob = await generateJobWorkPdf({
+      const jobDetails = {
         quotation_id: q.quotation_id,
         worker_name: (isDirect ? typedSupplier : worker?.name) ?? "Job Work",
         date: new Date().toLocaleDateString("en-IN"),
         notes: jobNotes.trim() || null,
+        required_by: isDirect ? jobDueDate || null : null,
         items: chosenItems.map((item) => ({
           description: item.description,
+          item_notes: isDirect ? item.item_notes : null,
           item_image_url: item.item_image_url,
           measurement: item.measurement,
           measurement_image_url: item.measurement_image_url,
@@ -540,9 +543,11 @@ const AdminQuotationPreview = () => {
           stock_decision: item.stock_decision ?? null,
           sketch_url: item.sketch_url,
           site_photos: item.site_photos,
-          quantity: item.quantity,
+          quantity: isDirect ? Math.max(0, item.quantity - (item.cancelled_qty ?? 0)) : item.quantity,
         })),
-      }, format === "jpg" ? COMPRESSED_PDF_OPTIONS : undefined);
+      };
+      const pdfBlob = await generateJobWorkPdf(isDirect ? sanitizeCreditorWorkPdf(jobDetails) : jobDetails,
+        format === "jpg" ? COMPRESSED_PDF_OPTIONS : undefined);
 
       const jobRecipient = isDirect ? typedSupplier : worker?.name;
       const baseFilename = jobRecipient
@@ -1146,7 +1151,7 @@ const AdminQuotationPreview = () => {
                 }} />
                 <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
                   The custom items are recorded in <Link className="font-medium text-primary underline" to={"/admin/supplier-orders?q=" + q.id + "&tab=waiting"}>Supplier Orders</Link>.
-                  The share sheet lets you send the job file yourself. It excludes prices and the customer's phone.
+                  The share sheet lets you send the job file yourself. Check any photos for printed prices before sharing.
                 </div>
               </div>
             )}

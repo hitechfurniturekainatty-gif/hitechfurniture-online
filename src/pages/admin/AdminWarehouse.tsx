@@ -1,5 +1,6 @@
+import { warehouseShipmentState } from "@/lib/warehouseShipmentState";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, CardContent } from "@/components/ui/card";
@@ -111,6 +112,8 @@ const AdminWarehouse = () => {
 
   const [rows, setRows] = useState<WarehouseRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [params, setParams] = useSearchParams();
+  const onlyQuote = params.get("q");
   const [search, setSearch] = useState("");
   const [routeFilter, setRouteFilter] = useState("all");
   const [routeMap, setRouteMap] = useState<Record<string, string>>({});
@@ -128,12 +131,16 @@ const AdminWarehouse = () => {
     if (!canAccess) return;
     setLoading(true);
     const [{ data, error }, routeRes, vehicleRes] = await Promise.all([
-      supabase
-        .from("warehouse_order_items" as any)
-        .select("*")
-        .eq("order_confirmed", true)
-        .is("delivered_at", null)
-        .limit(1000),
+      (async () => {
+        const records: WarehouseRow[] = [];
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await supabase.from("warehouse_order_items" as any).select("*")
+            .eq("order_confirmed", true).is("delivered_at", null).order("id").range(offset, offset + 499);
+          if (error) return { data: [], error };
+          records.push(...((data ?? []) as unknown as WarehouseRow[]));
+          if (!data || data.length < 500) return { data: records, error: null };
+        }
+      })(),
       supabase.from("delivery_routes").select("id,name").eq("is_active", true).is("deleted_at", null),
       supabase
         .from("delivery_vehicles")
@@ -194,17 +201,17 @@ const AdminWarehouse = () => {
   const filteredGroups = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return groups.filter((g) => {
+      if (onlyQuote && g.quotationId !== onlyQuote) return false;
       if (routeFilter !== "all" && (g.routeId ?? "unassigned") !== routeFilter) return false;
       if (!needle) return true;
       return [g.quotationNumber, g.partyName, g.partyPlace, g.partyPhone, g.deliveryPlace, g.routeName]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(needle));
     });
-  }, [groups, routeFilter, search]);
+  }, [groups, routeFilter, search, onlyQuote]);
 
-  const readyGroups = filteredGroups.filter((g) =>
-    g.items.some((i) => i.warehouse_ready && !i.dispatched_at),
-  );
+  const readyGroups = filteredGroups.filter(g => warehouseShipmentState(g.items) === "ready");
+  const waitingGroups = filteredGroups.filter(g => warehouseShipmentState(g.items) === "waiting");
   const transitGroups = filteredGroups.filter((g) =>
     g.items.some((i) => !!i.dispatched_at && !i.delivered_at),
   );
@@ -213,7 +220,7 @@ const AdminWarehouse = () => {
     const readyItems = rows.filter((r) => r.warehouse_ready && !r.dispatched_at).length;
     const customReady = rows.filter((r) => r.fulfillment_route === "custom" && r.warehouse_ready && !r.dispatched_at).length;
     const transitItems = rows.filter((r) => !!r.dispatched_at && !r.delivered_at).length;
-    const readyOrderIds = new Set(rows.filter((r) => r.warehouse_ready && !r.dispatched_at).map((r) => r.quotation_id));
+    const readyOrderIds = new Set(groups.filter(g => warehouseShipmentState(g.items) === "ready").map(g => g.quotationId));
     const transitOrderIds = new Set(rows.filter((r) => !!r.dispatched_at && !r.delivered_at).map((r) => r.quotation_id));
     const balance = groups
       .filter((g) => readyOrderIds.has(g.quotationId) || transitOrderIds.has(g.quotationId))
@@ -222,7 +229,7 @@ const AdminWarehouse = () => {
   }, [rows, groups]);
 
   const openDispatch = (group: Group) => {
-    const allPendingReady = group.items.filter((i) => !i.dispatched_at && !i.delivered_at).every((i) => i.warehouse_ready);
+    const allPendingReady = warehouseShipmentState(group.items) === "ready";
     if (!allPendingReady) {
       toast({
         title: "Order not fully ready",
@@ -295,7 +302,7 @@ const AdminWarehouse = () => {
     load();
   };
 
-  const renderGroup = (group: Group, mode: "ready" | "transit") => {
+  const renderGroup = (group: Group, mode: "ready" | "waiting" | "transit") => {
     const pendingItems = group.items.filter((i) => !i.delivered_at);
     const allReady = pendingItems.every((i) => i.warehouse_ready || !!i.dispatched_at);
     const readyCount = pendingItems.filter((i) => i.warehouse_ready || !!i.dispatched_at).length;
@@ -309,7 +316,7 @@ const AdminWarehouse = () => {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-xs font-semibold">{group.quotationNumber}</span>
                 <Badge variant={allReady ? "secondary" : "outline"} className="text-[10px]">
-                  {allReady ? "Full order ready" : `${readyCount}/${pendingItems.length} ready`}
+                  {allReady ? "Ready to Ship" : `${readyCount}/${pendingItems.length} ready`}
                 </Badge>
                 {customPending > 0 && <Badge variant="outline" className="text-[10px]">{customPending} custom pending</Badge>}
               </div>
@@ -407,7 +414,7 @@ const AdminWarehouse = () => {
     return <AdminShell><p className="text-muted-foreground">Warehouse, delivery or office access required.</p></AdminShell>;
   }
 
-  const defaultTab = isDelivery && !isOfficeStaff && !isWarehouse ? "transit" : "ready";
+  const defaultTab = isDelivery && !isOfficeStaff && !isWarehouse || (onlyQuote && !waitingGroups.length && !readyGroups.length && transitGroups.length) ? "transit" : onlyQuote && waitingGroups.length ? "waiting" : "ready";
   const showReady = isOfficeStaff || isWarehouse;
   const routeOptions = Array.from(new Set(groups.map((g) => g.routeId).filter(Boolean) as string[]));
 
@@ -430,6 +437,7 @@ const AdminWarehouse = () => {
           <Card className="col-span-2 sm:col-span-1"><CardContent className="p-3"><p className="text-[10px] uppercase text-muted-foreground">Balance to Collect</p><p className="text-lg font-bold">{formatINR(summary.balance)}</p><p className="text-[10px] text-muted-foreground">Ready + in-transit orders</p></CardContent></Card>
         </div>
 
+        {onlyQuote && <Button variant="outline" size="sm" onClick={() => setParams({})}>Show all quotations</Button>}
         <Card><CardContent className="flex flex-wrap gap-2 p-3">
           <div className="min-w-[220px] flex-1">
             <Label className="text-xs">Search</Label>
@@ -451,13 +459,17 @@ const AdminWarehouse = () => {
         {loading ? (
           <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
         ) : (
-          <Tabs defaultValue={defaultTab}>
-            <TabsList className={`grid w-full ${showReady ? "grid-cols-2" : "grid-cols-1"}`}>
-              {showReady && <TabsTrigger value="ready"><PackageCheck className="mr-1.5 h-4 w-4" />Ready ({readyGroups.length})</TabsTrigger>}
+          <Tabs key={onlyQuote ?? "all"} defaultValue={defaultTab}>
+            <TabsList className={`grid w-full ${showReady ? "grid-cols-3" : "grid-cols-1"}`}>
+              {showReady && <TabsTrigger value="ready"><PackageCheck className="mr-1.5 h-4 w-4" />Ready to Ship ({readyGroups.length})</TabsTrigger>}
+              {showReady && <TabsTrigger value="waiting">Waiting ({waitingGroups.length})</TabsTrigger>}
               <TabsTrigger value="transit"><Truck className="mr-1.5 h-4 w-4" />In Transit ({transitGroups.length})</TabsTrigger>
             </TabsList>
             {showReady && <TabsContent value="ready" className="mt-4 space-y-3">
               {readyGroups.length ? readyGroups.map((g) => renderGroup(g, "ready")) : <p className="py-8 text-center text-sm text-muted-foreground">No confirmed orders ready for warehouse dispatch.</p>}
+            </TabsContent>}
+            {showReady && <TabsContent value="waiting" className="mt-4 space-y-3">
+              {waitingGroups.length ? waitingGroups.map(g => renderGroup(g, "waiting")) : <p className="py-8 text-center text-sm text-muted-foreground">No confirmed orders waiting for items.</p>}
             </TabsContent>}
             <TabsContent value="transit" className="mt-4 space-y-3">
               {transitGroups.length ? transitGroups.map((g) => renderGroup(g, "transit")) : <p className="py-8 text-center text-sm text-muted-foreground">Nothing in transit.</p>}

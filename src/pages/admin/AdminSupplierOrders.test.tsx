@@ -4,6 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 
 const mock = vi.hoisted(() => ({
   orders: [] as Array<Record<string, unknown>>,
+  todo: [] as Array<Record<string, unknown>>,
+  assign: vi.fn(),
+  pdf: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
   register: vi.fn(),
@@ -13,15 +16,19 @@ const mock = vi.hoisted(() => ({
 vi.mock("@/components/admin/AdminShell", () => ({ AdminShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/lib/workCreditors", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/workCreditors")>();
-  return { ...actual, registerWorkCreditor: mock.register, loadWorkCreditors: mock.directory };
+  return { ...actual, registerWorkCreditor: mock.register, loadWorkCreditors: mock.directory, assignCreditorItems: mock.assign };
 });
+vi.mock("@/lib/quotationPdf", () => ({ generateJobWorkPdf: mock.pdf }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    rpc: async () => ({ data: [], error: null }),
+    rpc: async (name: string) => ({ data: name === "custom_items_not_ordered" ? mock.todo : [], error: null }),
     from: (table: string) => {
       if (table !== "supplier_orders") throw new Error("Unexpected table: " + table);
       const query = {
         select: () => query,
+        eq: () => query,
+        in: () => query,
+        range: async () => ({ data: [...mock.orders], error: null }),
         or: () => query,
         order: () => query,
         limit: async () => ({ data: [...mock.orders], error: null }),
@@ -36,6 +43,9 @@ import SupplierOrders from "./AdminSupplierOrders";
 
 beforeEach(() => {
   mock.orders = [];
+  mock.todo = [];
+  mock.assign.mockReset();
+  mock.pdf.mockReset();
   mock.supplierWrites = [];
   mock.directory.mockReset().mockResolvedValue([]);
   mock.register.mockReset().mockImplementation(async (vendor_name: string, work_phone: string) =>
@@ -92,4 +102,48 @@ it("marks a creditor's piece received in the same tab and shows it under Arrived
   fireEvent.keyDown(screen.getByRole("tab", { name: "Arrived (1)" }), { key: "Enter" });
   expect(await screen.findByText(/Arrived .* from Fixture Workshop/)).toBeInTheDocument();
   expect(mock.supplierWrites).toEqual([{ status: "received" }]);
+});
+
+it("assigns from Not ordered yet, then creates a separate PDF from By creditor", async () => {
+  const acp = { id: "acp", vendor_name: "ACP FURNITURE", work_phone: null };
+  mock.directory.mockResolvedValue([acp]);
+  mock.todo = [{
+    item_id: "demo-line", quotation_id: "demo-quote", quotation_code: "DEMO-001",
+    party_name: "Demo customer", description: "Custom wardrobe", quantity: 1,
+  }];
+  const row = {
+    id: "demo-order", quotation_id: "demo-quote", quotation_item_id: "demo-line", supplier_name: acp.vendor_name,
+    qty: 1, status: "ordered", ordered_on: "2026-12-17", expected_on: "2026-12-24",
+    created_at: "2026-12-17T09:00:00Z", quotations: { quotation_id: "DEMO-001" },
+    quotation_items: { description: "Custom wardrobe; Price: 20000", measurement: "6 x 7 ft", item_notes: "Matte walnut" },
+  };
+  mock.assign.mockImplementation(async () => { mock.todo = []; mock.orders = [row]; });
+  mock.pdf.mockResolvedValue(new Blob(["%PDF-1.7"], { type: "application/pdf" }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:demo-creditor-pdf"; }
+    static revokeObjectURL() {}
+  });
+  try {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /Order from/ }));
+    const input = screen.getByRole("combobox", { name: "Creditor" });
+    await waitFor(() => expect(input).toBeEnabled());
+    fireEvent.change(input, { target: { value: acp.vendor_name } });
+    fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+    const tab = await screen.findByRole("tab", { name: /Waiting \(1\)/ });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(mock.assign).toHaveBeenCalledWith("demo-quote", ["demo-line"], acp.vendor_name, "", expect.any(String), "");
+    expect(mock.insert).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("tab", { name: /By creditor/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: /Order PDF/ }));
+    expect(await screen.findByRole("link", { name: "Preview PDF" })).toHaveAttribute("href", "blob:demo-creditor-pdf");
+    expect(mock.pdf).toHaveBeenCalledWith(expect.objectContaining({
+      worker_name: "ACP FURNITURE", quotation_id: "DEMO-001",
+      items: [expect.objectContaining({ description: "Custom wardrobe", measurement: "6 x 7 ft" })],
+    }));
+    expect(JSON.stringify(mock.pdf.mock.calls)).not.toContain("20000");
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
 });

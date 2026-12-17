@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, Clock3, Copy, Loader2, MessageCircle, PackagePlus, Phone, PhoneCall, RefreshCw, Truck, XCircle } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +15,9 @@ import { indiaDateKey } from "@/lib/deliveryPlanning";
 import { addDays, arrivedMessage, creditorListText, indianPhone, lateness, PROGRESS_LABEL, type MessageLang, type SupplierOrderStatus, type SupplierProgress } from "@/lib/supplierOrders";
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
-import { creditorKey, loadWorkCreditors, registerWorkCreditor, type WorkCreditor } from "@/lib/workCreditors";
+import { creditorPdfForOrder, creditorPdfGroups } from "@/lib/creditorOrderPdf";
+import { downloadBlob } from "@/lib/downloadBlob";
+import { assignCreditorItems, creditorKey, loadWorkCreditors, registerWorkCreditor, type WorkCreditor } from "@/lib/workCreditors";
 
 // Supplier Orders: every custom piece (and stock purchase) ordered from a supplier, with the
 // date the supplier promised. "Not ordered yet" lists confirmed custom items nobody has
@@ -83,6 +86,52 @@ function SupplierOrdersPage() {
   const [directoryError, setDirectoryError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowUp | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [creditorExport, setCreditorExport] = useState<{ blob: Blob; fileName: string; title: string; url: string } | null>(null);
+
+  useEffect(() => () => {
+    if (creditorExport) URL.revokeObjectURL(creditorExport.url);
+  }, [creditorExport]);
+
+  async function prepareCreditorPdf(name: string, quoteId: string) {
+    setPdfBusy(true);
+    try {
+      const ordersForQuote = [];
+      for (let offset = 0; ; offset += 200) {
+        const { data, error } = await db.from("supplier_orders")
+          .select("quotation_id,quotation_item_id,supplier_name,status,qty,expected_on,ordered_on,note,item_text,quotations(quotation_id),quotation_items(description,item_notes,item_image_url,measurement,measurement_image_url,catalog_text,catalog_image_url,sketch_url,site_photos,fulfillment_route,stock_decision)")
+          .eq("quotation_id", quoteId).in("status", ["ordered", "received"]).order("id").range(offset, offset + 199);
+        if (error) throw new Error(error.message);
+        ordersForQuote.push(...(data ?? []));
+        if (!data || data.length < 200) break;
+      }
+      const info = creditorPdfForOrder(ordersForQuote, name, quoteId);
+      const { generateJobWorkPdf } = await import("@/lib/quotationPdf");
+      const blob = await generateJobWorkPdf(info);
+      const fileName = ["Creditor", info.worker_name, info.quotation_id].join("-").replace(/[^\p{L}\p{N}_-]+/gu, "-") + ".pdf";
+      setCreditorExport({ blob, fileName, title: info.worker_name + " · " + info.quotation_id, url: URL.createObjectURL(blob) });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not prepare creditor PDF.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  async function shareCreditorPdf() {
+    if (!creditorExport) return;
+    const { blob, fileName } = creditorExport;
+    try {
+      const file = new File([blob], fileName, { type: "application/pdf" });
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: creditorExport.title });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+    downloadBlob(blob, fileName);
+    toast.info("PDF downloaded. Attach it manually in WhatsApp or email.");
+  }
   const [dayFor, setDayFor] = useState<Record<string, string>>({});
   // Write in the language the customer writes in: Malayalam (also for Manglish) or English.
   const [langFor, setLangFor] = useState<Record<string, MessageLang>>({});
@@ -226,6 +275,21 @@ function SupplierOrdersPage() {
     if (draft.expected_on < draft.ordered_on) return toast.error("വരേണ്ട തീയതി order തീയതിക്ക് മുമ്പാകരുത്");
     if (draft.ordered_on > today) return toast.error("Order തീയതി ഭാവിയിലാകരുത്");
     setBusy("save");
+    if (draft.quotation_id && draft.quotation_item_id) {
+      try {
+        await assignCreditorItems(draft.quotation_id, [draft.quotation_item_id], draft.supplier, draft.phone, draft.expected_on,
+          [draft.item_text.trim(), draft.note.trim()].filter(Boolean).join("\n"));
+        toast.success("Assigned to creditor. Track it under Waiting.");
+        setDraft(null);
+        setTab("waiting");
+        void load();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not assign the creditor.");
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
     let creditor: WorkCreditor;
     try {
       creditor = await registerWorkCreditor(draft.supplier, draft.phone);
@@ -362,7 +426,7 @@ function SupplierOrdersPage() {
                         First delivery: {r.first_delivery ? fmt(r.first_delivery) : "date not set"}
                       </p>
                     </div>
-                    <Button size="sm" onClick={() => startFromStock(r)}>Ordered from…</Button>
+                    <Button size="sm" onClick={() => startFromStock(r)}>Order from…</Button>
                   </div>
                 ))}
                 {todoRows.length > 0 && <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Custom items</p>}
@@ -383,7 +447,7 @@ function SupplierOrdersPage() {
                       Customer delivery: {r.expected_delivery_date ? fmt(r.expected_delivery_date) : "date not set"}
                     </p>
                   </div>
-                  <Button size="sm" onClick={() => startFromItem(r)}>Ordered from…</Button>
+                  <Button size="sm" onClick={() => startFromItem(r)}>Order from…</Button>
                 </div>
               )))}
 
@@ -477,6 +541,15 @@ function SupplierOrdersPage() {
                       </div>
                     ))}
                   </div>
+                  {creditorPdfGroups([...c.rows, ...c.received]).map(group => (
+                    <div key={group.quoteId} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-xs">
+                      <Link className="font-medium text-primary underline" to={"/admin/quotations/" + group.quoteId}>{group.reference}</Link>
+                      <Button type="button" size="sm" variant="outline" disabled={pdfBusy}
+                        onClick={() => void prepareCreditorPdf(group.name, group.quoteId)}>
+                        {pdfBusy ? "Preparing…" : "Order PDF"} · {group.count} {group.count === 1 ? "item" : "items"}
+                      </Button>
+                    </div>
+                  ))}
                   {c.received.length > 0 && (
                     <details className="mt-2 border-t pt-2 text-sm">
                       <summary className="cursor-pointer font-medium">Received items ({c.received.length})</summary>
@@ -507,6 +580,7 @@ function SupplierOrdersPage() {
                   <div key={qid} className="rounded-xl border border-emerald-300 bg-card p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link to={`/admin/quotations/${qid}`} className="font-medium text-primary hover:underline">{q?.party_name ?? "Customer"}{q?.quotation_id ? ` · ${q.quotation_id}` : ""}</Link>
+                      <Link className="ml-auto text-xs font-medium text-primary underline" to={"/admin/warehouse?q=" + qid}>Check shipment readiness</Link>
                       {q?.party_place && <span className="text-sm text-muted-foreground">{q.party_place}</span>}
                       {q?.party_phone && <a href={`tel:${q.party_phone}`} className="text-sm text-muted-foreground hover:underline">{q.party_phone}</a>}
                     </div>
@@ -576,6 +650,23 @@ function SupplierOrdersPage() {
         )}
       </div>
 
+      <Dialog open={!!creditorExport} onOpenChange={(open) => { if (!open) setCreditorExport(null); }}>
+        {creditorExport && <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{creditorExport.title}</DialogTitle>
+            <DialogDescription>
+              Only this creditor's assigned items are included. Price, tax, and totals fields are not included.
+              Check the preview for any price printed inside an uploaded photo or sketch before sharing.
+            </DialogDescription>
+          </DialogHeader>
+          <a className="text-sm font-medium text-primary underline" href={creditorExport.url} target="_blank" rel="noopener noreferrer">Preview PDF</a>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => downloadBlob(creditorExport.blob, creditorExport.fileName)}>Download PDF</Button>
+            <Button onClick={() => void shareCreditorPdf()}>Share PDF</Button>
+          </DialogFooter>
+        </DialogContent>}
+      </Dialog>
+
       <Dialog open={!!draft} onOpenChange={(open) => { if (!open && busy !== "save") setDraft(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
@@ -584,6 +675,10 @@ function SupplierOrdersPage() {
           </DialogHeader>
           {draft && (
             <div className="space-y-3 text-sm">
+              {draft.quotation_item_id ? (
+                <CustomOrderCreditorPicker name={draft.supplier} onSelect={creditor =>
+                  setDraft(value => value && ({ ...value, supplier: creditor?.vendor_name ?? "", phone: creditor?.work_phone ?? "" }))} />
+              ) : <>
               <div>
                 <div className="flex items-center justify-between gap-2"><Label htmlFor="so-supplier">Creditor / supplier</Label><Button size="sm" variant="ghost" onClick={openNewCreditor}>Add creditor</Button></div>
                 <Input id="so-supplier" list="so-suppliers" autoFocus value={draft.supplier} maxLength={120} placeholder="Supplier / creditor name"
@@ -595,14 +690,15 @@ function SupplierOrdersPage() {
                 <Input id="so-phone" type="tel" inputMode="tel" maxLength={20} placeholder={phoneOf[creditorKey(draft.supplier)] || "98…"} value={draft.phone}
                   onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
               </div>
+              </>}
               <div>
                 <Label htmlFor="so-what">{draft.quotation_item_id ? "Extra detail (optional)" : "What was ordered"}</Label>
                 <Input id="so-what" value={draft.item_text} maxLength={300} placeholder={draft.quotation_item_id ? "e.g. walnut finish, 6×7 ft" : "e.g. 3-door wardrobe, white"}
                   onChange={(e) => setDraft({ ...draft, item_text: e.target.value })} />
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <div><Label htmlFor="so-qty">Qty</Label><Input id="so-qty" type="number" min="1" inputMode="decimal" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} /></div>
-                <div className="col-span-2"><Label htmlFor="so-on">Ordered on</Label><Input id="so-on" type="date" max={today} value={draft.ordered_on} onChange={(e) => setDraft({ ...draft, ordered_on: e.target.value })} /></div>
+                <div><Label htmlFor="so-qty">Qty</Label><Input id="so-qty" readOnly={!!draft.quotation_item_id} type="number" min="1" inputMode="decimal" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} /></div>
+                <div className="col-span-2"><Label htmlFor="so-on">Ordered on</Label><Input id="so-on" readOnly={!!draft.quotation_item_id} type="date" max={today} value={draft.ordered_on} onChange={(e) => setDraft({ ...draft, ordered_on: e.target.value })} /></div>
               </div>
               <div>
                 <Label htmlFor="so-exp">Supplier promised by</Label>

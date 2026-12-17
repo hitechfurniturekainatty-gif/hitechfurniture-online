@@ -721,6 +721,7 @@ const jwStyles = StyleSheet.create({
 });
 
 export type JobWorkPdfData = {
+  recipient?: "creditor";
   quotation_id: string;
   customer_name?: string | null;
   customer_place?: string | null;
@@ -779,7 +780,7 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
         <View style={jwStyles.metaCellLast}>
           <Text style={jwStyles.metaLabel}>Required By</Text>
           <Text style={jwStyles.metaValue}>{d.required_by || "-"}</Text>
-          <Text style={[jwStyles.metaLabel, { marginTop: 5 }]}>Worker</Text>
+          <Text style={[jwStyles.metaLabel, { marginTop: 5 }]}>{d.recipient === "creditor" ? "Creditor" : "Worker"}</Text>
           <Text style={jwStyles.metaValue}>{d.worker_name}</Text>
         </View>
       </View>
@@ -885,7 +886,7 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
       <View style={jwStyles.signRow} wrap={false}>
         <View style={jwStyles.signCol}>
           <View style={jwStyles.signLine} />
-          <Text style={jwStyles.signLabel}>Worker Signature</Text>
+          <Text style={jwStyles.signLabel}>{d.recipient === "creditor" ? "Creditor Signature" : "Worker Signature"}</Text>
         </View>
         <View style={jwStyles.signCol}>
           <View style={jwStyles.signLine} />
