@@ -38,7 +38,8 @@ import { shareFilesNative } from "@/lib/nativeShare";
 import { ReceiptText, Share2, Star } from "lucide-react";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { lazyImport } from "@/lib/lazyImport";
-import { assignCreditorItems, creditorKey, eligibleCreditorItem, loadWorkCreditors, type WorkCreditor } from "@/lib/workCreditors";
+import { assignCreditorItems, eligibleCreditorItem } from "@/lib/workCreditors";
+import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
 
 type QItem = {
   id: string;
@@ -132,10 +133,7 @@ const AdminQuotationPreview = () => {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [selectedWorker, setSelectedWorker] = useState("");
   const [jobNotes, setJobNotes] = useState("");
-  // Custom work usually goes to an outside supplier (creditor), not our own
-  // worker. Staff just type the supplier's name; it is saved on first use.
   const [supplierName, setSupplierName] = useState("");
-  const [supplierOptions, setSupplierOptions] = useState<WorkCreditor[]>([]);
   const [supplierPhone, setSupplierPhone] = useState("");
   const [jobDueDate, setJobDueDate] = useState("");
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
@@ -436,7 +434,6 @@ const AdminQuotationPreview = () => {
     }
     chooseAssignMode(mode);
     setAssignOpen(true);
-    void loadWorkCreditors().then(setSupplierOptions).catch(() => setSupplierOptions([]));
     const { data, error } = await supabase.from("workers").select("id, name, whatsapp_number, trade")
       .eq("is_active", true).is("deleted_at", null).order("name");
     if (error) {
@@ -447,11 +444,12 @@ const AdminQuotationPreview = () => {
     }
   };
 
-  const openDirectShareDialog = () => openAssignDialog("direct");
+  const openCreditorDialog = () => openAssignDialog("direct");
 
-  const generateAndAssignJob = async (format: "jpg" | "pdf" = "jpg") => {
+  const generateAndAssignJob = async (format: "jpg" | "pdf" | "assign" = "jpg") => {
     if (!q) return;
     const isDirect = assignMode === "direct";
+    if (format === "assign" && !isDirect) return;
     let worker: Worker | undefined;
     if (!isDirect) {
       if (!selectedWorker) {
@@ -495,6 +493,13 @@ const AdminQuotationPreview = () => {
           toast({ title: "Could not assign creditor work", description: (error as Error).message, variant: "destructive" });
           return;
         }
+      }
+
+      if (format === "assign") {
+        toast({ title: "Creditor assignment saved", description: "Track these items in Supplier Orders." });
+        setAssignOpen(false);
+        setSelectedItemIds(new Set());
+        return;
       }
 
       if (worker) {
@@ -995,13 +1000,13 @@ const AdminQuotationPreview = () => {
           {canShare && (
             <Button
               variant="outline"
-              onClick={openDirectShareDialog}
+              onClick={openCreditorDialog}
               disabled={sharing || generatingJob || items.length === 0}
               className="h-11 flex-1 sm:flex-initial"
-              title="Share job work directly to any contact or WhatsApp group"
+              title="Assign custom items to a creditor"
             >
               <Share2 className="mr-2 h-4 w-4 text-primary" />
-              Direct Share
+              Assign Creditor
             </Button>
           )}
           {canShare && (
@@ -1083,8 +1088,8 @@ const AdminQuotationPreview = () => {
                 <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${assignMode === "direct" ? "border-primary bg-primary/5" : "border-border"}`}>
                   <RadioGroupItem value="direct" id="mode-direct" className="mt-0.5" />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium">Supplier · Direct WhatsApp Share</p>
-                    <p className="text-xs text-muted-foreground">Supplier / creditor: type the name, share from your phone. The job is tracked.</p>
+                    <p className="text-sm font-medium">Creditor · Custom Items</p>
+                    <p className="text-xs text-muted-foreground">Select or add a creditor, then track custom items in Supplier Orders.</p>
                   </div>
                 </label>
               </RadioGroup>
@@ -1133,29 +1138,10 @@ const AdminQuotationPreview = () => {
 
             {assignMode === "direct" && (
               <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="job-supplier">Creditor name <span className="text-destructive" aria-hidden="true">*</span></Label>
-                  <Input
-                    id="job-supplier"
-                    list="job-supplier-options"
-                    value={supplierName}
-                    onChange={(event) => { const value = event.target.value; setSupplierName(value); setSupplierPhone(supplierOptions.find(c => creditorKey(c.vendor_name) === creditorKey(value))?.work_phone ?? ""); }}
-                    placeholder="Type the supplier's name"
-                    autoComplete="off"
-                    maxLength={120}
-                  />
-                  <datalist id="job-supplier-options">
-                    {supplierOptions.map(({ vendor_name: name }) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                  <p className="text-xs text-muted-foreground">Choose an existing creditor or type a new name. No worker account is created.</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="job-creditor-phone">Creditor phone (optional)</Label>
-                  <Input id="job-creditor-phone" type="tel" inputMode="tel" maxLength={20} value={supplierPhone}
-                    onChange={(event) => setSupplierPhone(event.target.value)} />
-                </div>
+                <CustomOrderCreditorPicker name={supplierName} onSelect={creditor => {
+                  setSupplierName(creditor?.vendor_name ?? "");
+                  setSupplierPhone(creditor?.work_phone ?? "");
+                }} />
                 <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
                   The custom items are recorded in <Link className="font-medium text-primary underline" to={"/admin/supplier-orders?q=" + q.id + "&tab=waiting"}>Supplier Orders</Link>.
                   The share sheet lets you send the job file yourself. It excludes prices and the customer's phone.
@@ -1203,6 +1189,12 @@ const AdminQuotationPreview = () => {
 
           <DialogFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:px-6 sm:py-4">
             <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={generatingJob} className="w-full sm:w-auto">Cancel</Button>
+            {assignMode === "direct" && (
+              <Button onClick={() => void generateAndAssignJob("assign")}
+                disabled={generatingJob || !supplierName || selectedItemIds.size === 0} className="w-full sm:w-auto">
+                Save assignment
+              </Button>
+            )}
             <DownloadShareMenu
               busy={generatingJob}
               disabled={assignMode === "saved" ? (workers.length === 0 || !selectedWorker) : supplierName.trim().length < 2 || selectedItemIds.size === 0}
