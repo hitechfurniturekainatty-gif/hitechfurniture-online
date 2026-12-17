@@ -135,8 +135,14 @@ it("assigns from Not ordered yet, then creates a separate PDF from By creditor",
     expect(mock.assign).toHaveBeenCalledWith("demo-quote", ["demo-line"], acp.vendor_name, "", expect.any(String), "");
     expect(mock.insert).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("tab", { name: /By creditor/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: /Waiting orders/ }));
+    expect(screen.getByRole("button", { name: /Waiting orders/ })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(await screen.findByRole("button", { name: /Order PDF/ }));
     expect(await screen.findByRole("link", { name: "Preview PDF" })).toHaveAttribute("href", "blob:demo-creditor-pdf");
+    expect(screen.getByRole("button", { name: "Share PDF" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I checked the slip/ }));
+    expect(screen.getByRole("button", { name: "Share PDF" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Prepare JPG" })).toBeEnabled();
     expect(mock.pdf).toHaveBeenCalledWith(expect.objectContaining({
       worker_name: "ACP FURNITURE", quotation_id: "DEMO-001",
       items: [expect.objectContaining({ description: "Custom wardrobe", measurement: "6 x 7 ft" })],

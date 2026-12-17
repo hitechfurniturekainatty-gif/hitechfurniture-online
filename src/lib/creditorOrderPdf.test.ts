@@ -17,6 +17,7 @@ const wardrobe: CreditorPdfOrder = {
 
 describe("creditor job sheets", () => {
   it("keeps quantities and dimensions while stripping monetary notes", () => {
+    expect(creditorWorkText("Customer 98765 43210; 180 x 60 cm")).toBe("Customer [phone omitted]; 180 x 60 cm");
     expect(creditorWorkText("120 x 60 cm; Polish; Total: 22,500; 3 shelves\nRs. 1,000\nINR 2000\n500/-\nBalance 7000")).toBe("120 x 60 cm; Polish; 3 shelves");
   });
 

@@ -87,6 +87,10 @@ function SupplierOrdersPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [follow, setFollow] = useState<FollowUp | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [slipChecked, setSlipChecked] = useState(false);
+  const [jpgPages, setJpgPages] = useState<Blob[] | null>(null);
+  const [jpgBusy, setJpgBusy] = useState(false);
+  const [creditorFilter, setCreditorFilter] = useState<"all" | "waiting" | "overdue">("all");
   const [creditorExport, setCreditorExport] = useState<{ blob: Blob; fileName: string; title: string; url: string } | null>(null);
 
   useEffect(() => () => {
@@ -109,6 +113,7 @@ function SupplierOrdersPage() {
       const { generateJobWorkPdf } = await import("@/lib/quotationPdf");
       const blob = await generateJobWorkPdf(info);
       const fileName = ["Creditor", info.worker_name, info.quotation_id].join("-").replace(/[^\p{L}\p{N}_-]+/gu, "-") + ".pdf";
+      setSlipChecked(false); setJpgPages(null);
       setCreditorExport({ blob, fileName, title: info.worker_name + " · " + info.quotation_id, url: URL.createObjectURL(blob) });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not prepare creditor PDF.");
@@ -117,8 +122,38 @@ function SupplierOrdersPage() {
     }
   }
 
+  async function prepareCreditorJpg() {
+    if (!creditorExport || !slipChecked || jpgBusy) return;
+    setJpgBusy(true);
+    try {
+      const { pdfBlobToJpgPages } = await import("@/lib/pdfToJpg");
+      setJpgPages(await pdfBlobToJpgPages(creditorExport.blob));
+    } catch { toast.error("Could not prepare images. You can still use the PDF."); }
+    finally { setJpgBusy(false); }
+  }
+
+  function jpgFiles() {
+    const base = creditorExport?.fileName.replace(/\.pdf$/i, "") ?? "Creditor-slip";
+    return (jpgPages ?? []).map((page, i) => new File([page], base + "-page-" + (i + 1) + ".jpg", { type: "image/jpeg" }));
+  }
+
+  async function shareCreditorJpg() {
+    if (!slipChecked) return;
+    const files = jpgFiles();
+    if (!files.length) return;
+    try {
+      if (navigator.share && navigator.canShare?.({ files })) {
+        await navigator.share({ files, title: creditorExport?.title });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+    toast.info("Use Download JPG, then attach the files to your message.");
+  }
+
   async function shareCreditorPdf() {
-    if (!creditorExport) return;
+    if (!creditorExport || !slipChecked) return;
     const { blob, fileName } = creditorExport;
     try {
       const file = new File([blob], fileName, { type: "application/pdf" });
@@ -196,7 +231,7 @@ function SupplierOrdersPage() {
     const g = new Map<string, Order[]>();
     waiting.forEach((o) => { const k = creditorKey(o.supplier_name); g.set(k, [...(g.get(k) ?? []), o]); });
     return Array.from(g.entries()).map(([key, rows]) => ({
-      name: suppliers.find(s => creditorKey(s) === key) ?? rows[0].supplier_name, rows, phone: phoneOf[key] ?? null,
+      name: suppliers.find(s => creditorKey(s) === key) ?? rows[0].supplier_name, rows: [...rows].sort((a, b) => a.expected_on.localeCompare(b.expected_on)), phone: phoneOf[key] ?? null,
       late: rows.filter((o) => o.expected_on < today).length,
       due: rows.filter(callDue).length,
       ready: rows.filter((o) => o.progress === "ready").length,
@@ -223,7 +258,9 @@ function SupplierOrdersPage() {
         (b.received_on ?? b.created_at).localeCompare(a.received_on ?? a.created_at)),
     };
   }).filter(c => !creditorSearch.trim() || creditorKey(c.name).includes(creditorKey(creditorSearch)))
-    .sort((a, b) => b.due - a.due || b.late - a.late || b.rows.length - a.rows.length || a.name.localeCompare(b.name));
+    .filter(c => creditorFilter === "all" || (creditorFilter === "waiting" ? c.rows.length > 0 : c.late > 0))
+    .sort((a, b) => b.due - a.due || b.late - a.late ||
+      (a.rows[0]?.expected_on ?? "9999").localeCompare(b.rows[0]?.expected_on ?? "9999") || a.name.localeCompare(b.name));
   const openNewCreditor = () => setNewCreditor({ name: draft?.supplier ?? "", phone: draft?.phone ?? "" });
   const addCreditor = async () => {
     if (!newCreditor || busy === "creditor") return;
@@ -501,6 +538,11 @@ function SupplierOrdersPage() {
             {tab === "creditor" && <div className="flex flex-wrap items-center gap-2">
               <Input aria-label="Search creditors" className="max-w-sm" placeholder="Search creditors" value={creditorSearch} onChange={e => setCreditorSearch(e.target.value)} />
               <Button variant="outline" onClick={openNewCreditor}>Add creditor</Button>
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Creditor order filters">
+                <Button size="sm" variant={creditorFilter === "all" ? "default" : "outline"} aria-pressed={creditorFilter === "all"} onClick={() => setCreditorFilter("all")}>All creditors</Button>
+                <Button size="sm" variant={creditorFilter === "waiting" ? "default" : "outline"} aria-pressed={creditorFilter === "waiting"} onClick={() => setCreditorFilter("waiting")}>Waiting orders ({waiting.length})</Button>
+                <Button size="sm" variant={creditorFilter === "overdue" ? "default" : "outline"} aria-pressed={creditorFilter === "overdue"} onClick={() => setCreditorFilter("overdue")}>Overdue ({late})</Button>
+              </div>
               {directoryError && <p role="status" className="text-sm text-muted-foreground">The saved directory could not load. Existing orders remain available.</p>}
             </div>}
             {tab === "creditor" && (directoryRows.length === 0
@@ -650,20 +692,30 @@ function SupplierOrdersPage() {
         )}
       </div>
 
-      <Dialog open={!!creditorExport} onOpenChange={(open) => { if (!open) setCreditorExport(null); }}>
+      <Dialog open={!!creditorExport} onOpenChange={(open) => { if (!open && !jpgBusy) setCreditorExport(null); }}>
         {creditorExport && <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{creditorExport.title}</DialogTitle>
             <DialogDescription>
               Only this creditor's assigned items are included. Price, tax, and totals fields are not included.
-              Check the preview for any price printed inside an uploaded photo or sketch before sharing.
+              Check the preview for phone numbers or prices printed inside an uploaded photo or sketch.
             </DialogDescription>
           </DialogHeader>
           <a className="text-sm font-medium text-primary underline" href={creditorExport.url} target="_blank" rel="noopener noreferrer">Preview PDF</a>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => downloadBlob(creditorExport.blob, creditorExport.fileName)}>Download PDF</Button>
-            <Button onClick={() => void shareCreditorPdf()}>Share PDF</Button>
-          </DialogFooter>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={slipChecked} onChange={event => setSlipChecked(event.target.checked)} />
+            I checked the slip and images: no customer phone number, rate, amount, or total.
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={!slipChecked} onClick={() => downloadBlob(creditorExport.blob, creditorExport.fileName)}>Download PDF</Button>
+            <Button disabled={!slipChecked} onClick={() => void shareCreditorPdf()}>Share PDF</Button>
+            {!jpgPages ? <Button variant="outline" disabled={!slipChecked || jpgBusy} onClick={() => void prepareCreditorJpg()}>
+              {jpgBusy ? "Preparing JPG…" : "Prepare JPG"}
+            </Button> : <>
+              <Button variant="outline" disabled={!slipChecked} onClick={() => jpgFiles().forEach(file => downloadBlob(file, file.name))}>Download JPG</Button>
+              <Button disabled={!slipChecked} onClick={() => void shareCreditorJpg()}>Share JPG</Button>
+            </>}
+          </div>
         </DialogContent>}
       </Dialog>
 

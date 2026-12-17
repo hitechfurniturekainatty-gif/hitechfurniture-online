@@ -22,10 +22,11 @@ export function creditorWorkText(text?: string | null): string | null {
   const number = String.raw`\d(?:[\d,.]*\d)?(?:\.\d+)?`;
   const unit = String.raw`(?:₹|\bINR\b|\bRs\.?(?![a-z])|\brupees?\b)`;
   const money = new RegExp(`(?:${unit}\\s*${number}|${number}\\s*${unit}|${number}\\s*\\/[-–])(?:\\s*(?:\\/[-–]|\\b(?:lakhs?|crores?)\\b))?`, "gi");
+  const phone = /(?<![\d/])(?:\+?91[ .-]*)?[6-9](?:[ .-]*\d){9}(?!\d)/g;
   const priceLabel = /\b(?:(?:unit |selling |net |gross |grand |balance )?(?:price|rate|amount|total|cost)|gst|tax|advance|discount|balance|paid|payment)\s*(?:[:=@-]\s*|\s+(?=\d|₹|rs\b|inr\b))/i;
   return text.split(/\r?\n/).map(line => line.split(";").map(clause => {
     const price = priceLabel.exec(clause);
-    return (price ? clause.slice(0, price.index) : clause).replace(money, "").trim().replace(/[,;:-]\s*$/, "").trim();
+    return (price ? clause.slice(0, price.index) : clause).replace(money, "").replace(phone, "[phone omitted]").trim().replace(/[,;:-]\s*$/, "").trim();
   }).filter(Boolean).join("; ")).filter(Boolean).join("\n") || null;
 }
 

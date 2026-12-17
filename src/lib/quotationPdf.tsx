@@ -791,7 +791,7 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
           <Text style={[jwStyles.th, { width: JW_COLS.item }]}>Item</Text>
           <Text style={[jwStyles.th, { width: JW_COLS.photo, textAlign: "center" }]}>Photo</Text>
           <Text style={[jwStyles.th, { width: JW_COLS.meas }]}>Measurement</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.cat }]}>Catalog</Text>
+          <Text style={[jwStyles.th, { width: JW_COLS.cat }]}>{d.recipient === "creditor" ? "Model reference" : "Catalog"}</Text>
           <Text style={[jwStyles.th, { width: JW_COLS.qty, textAlign: "center", borderRightWidth: 0 }]}>Qty</Text>
         </View>
 
@@ -909,7 +909,7 @@ export async function generateJobWorkPdf(d: JobWorkPdfData, options: PdfRenderOp
     d.items.map(async (it) => {
       const measUrls = splitUrls(it.measurement_image_url);
       // Custom (made-to-order) item: the catalog photo is not the piece — keep it off the job card.
-      const catUrls = isCustomItem(it) ? [] : splitUrls(it.catalog_image_url);
+      const catUrls = isCustomItem(it) && d.recipient !== "creditor" ? [] : splitUrls(it.catalog_image_url);
       const siteUrls = splitUrls(it.site_photos ?? null);
       const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri] = await Promise.all([
         Promise.all(measUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>

@@ -1151,7 +1151,7 @@ const AdminQuotationPreview = () => {
                 }} />
                 <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
                   The custom items are recorded in <Link className="font-medium text-primary underline" to={"/admin/supplier-orders?q=" + q.id + "&tab=waiting"}>Supplier Orders</Link>.
-                  The share sheet lets you send the job file yourself. Check any photos for printed prices before sharing.
+                  After saving, open By creditor in Supplier Orders to review and share the order slip.
                 </div>
               </div>
             )}
@@ -1202,16 +1202,16 @@ const AdminQuotationPreview = () => {
                 Save assignment
               </Button>
             )}
-            <DownloadShareMenu
+            {assignMode === "saved" && <DownloadShareMenu
               busy={generatingJob}
-              disabled={assignMode === "saved" ? (workers.length === 0 || !selectedWorker) : supplierName.trim().length < 2 || selectedItemIds.size === 0}
+              disabled={workers.length === 0 || !selectedWorker}
               onPdf={() => generateAndAssignJob("pdf")}
               onJpg={() => generateAndAssignJob("jpg")}
               triggerVariant="default"
-              label={assignMode === "direct" ? "Generate & Share" : "Assign & send"}
+              label="Assign & send"
               pdfTooltip="PDF — worker-safe (no prices / no customer phone)"
               jpgTooltip="JPG — send via WhatsApp to worker now"
-            />
+            />}
           </DialogFooter>
         </DialogContent>
       </Dialog>
