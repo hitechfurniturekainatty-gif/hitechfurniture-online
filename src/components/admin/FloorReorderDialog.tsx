@@ -242,7 +242,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
             <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onSearchKey} disabled={saving || hydrating}
               placeholder="Barcode / code or name, to bring here" aria-label="Search item to bring here" enterKeyHint="search"
-              autoComplete="off" autoCorrect="off" spellCheck={false} className="h-10 rounded-lg pl-8 pr-9" />
+              autoComplete="off" autoCorrect="off" spellCheck={false} className="h-10 rounded-lg pl-8 pr-9 [&::-webkit-search-cancel-button]:appearance-none" />
             {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"
               className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100">
               <X aria-hidden="true" className="h-4 w-4" />
