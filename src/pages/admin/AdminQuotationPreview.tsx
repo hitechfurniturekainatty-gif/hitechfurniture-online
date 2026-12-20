@@ -609,7 +609,7 @@ const AdminQuotationPreview = () => {
           stock_decision: item.stock_decision ?? null,
           sketch_url: item.sketch_url,
           site_photos: item.site_photos,
-          quantity: isDirect ? Math.max(0, item.quantity - (item.cancelled_qty ?? 0)) : item.quantity,
+          quantity: isDirect ? Math.max(0, item.quantity - (item.cancelled_qty ?? 0) - (item.fulfillment_route === "custom" ? Number((item as { ready_stock_qty?: number | null }).ready_stock_qty ?? 0) : 0)) : item.quantity,
         })),
       };
       const pdfBlob = await generateJobWorkPdf(isDirect ? sanitizeCreditorWorkPdf(jobDetails) : jobDetails,
@@ -1262,7 +1262,7 @@ const AdminQuotationPreview = () => {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium">Item #{index + 1}</p>
                         <p className="text-sm text-muted-foreground">{item.description}</p>
-                        <p className="text-xs text-muted-foreground">Qty {Math.max(0, item.quantity - (item.cancelled_qty ?? 0))}{item.catalog_text ? ` · ${item.catalog_text}` : ""}</p>
+                        <p className="text-xs text-muted-foreground">Qty {Math.max(0, item.quantity - (item.cancelled_qty ?? 0))}{item.fulfillment_route === "custom" && Number((item as { ready_stock_qty?: number | null }).ready_stock_qty ?? 0) > 0 ? ` · ${Number((item as { ready_stock_qty?: number | null }).ready_stock_qty)} from shop, make ${Math.max(0, item.quantity - (item.cancelled_qty ?? 0) - Number((item as { ready_stock_qty?: number | null }).ready_stock_qty))}` : ""}{item.catalog_text ? ` · ${item.catalog_text}` : ""}</p>
                         {makers.length > 0 && (
                           <p className={`mt-1 text-xs font-medium ${locked ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>
                             Given to {makers.map(m => m.name).join(", ")} for this quotation{locked ? " · change it in Incoming items" : ""}
