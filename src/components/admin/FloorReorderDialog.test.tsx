@@ -128,8 +128,8 @@ it("refreshes the catalog when the dialog closes after an item was brought in", 
   const { onSaved, onOpenChange } = showWithSearch();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search item to bring here" }), { target: { value: "cot" } });
   fireEvent.click(screen.getByRole("button", { name: "Bring Cot 5ft (IROK27) here" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Close" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Done" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(onSaved).toHaveBeenCalledOnce();
 });

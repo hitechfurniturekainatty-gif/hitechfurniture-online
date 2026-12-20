@@ -305,7 +305,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
             </DndContext>}
         </div>
         <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t pt-2 sm:space-x-0">
-          <Button variant="outline" disabled={saving} onClick={() => close(false)}>{brought.current ? "Close" : "Cancel"}</Button>
+          <Button variant="outline" disabled={saving} onClick={() => close(false)}>{brought.current ? "Done" : "Cancel"}</Button>
           <Button disabled={saving || hydrating || !items.length || (movingLocation && (!target || !selected.size))}
             onClick={() => void execute(movingLocation ? "move" : "arrange")} className="bg-amber-200 text-amber-950 hover:bg-amber-300">
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{movingLocation ? "Move " + selected.size + " selected" : "Save Arrangement"}
