@@ -39,7 +39,7 @@ import { shareFilesNative } from "@/lib/nativeShare";
 import { ReceiptText, Share2, Star } from "lucide-react";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
 import { lazyImport } from "@/lib/lazyImport";
-import { assignCreditorItems, eligibleCreditorItem } from "@/lib/workCreditors";
+import { assignCreditorItems, eligibleCreditorItem, loadItemMakers, type ItemMaker } from "@/lib/workCreditors";
 import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
 import { sanitizeCreditorWorkPdf } from "@/lib/creditorOrderPdf";
 
@@ -162,6 +162,10 @@ const AdminQuotationPreview = () => {
   const [jobDueDate, setJobDueDate] = useState("");
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
   const [generatingJob, setGeneratingJob] = useState(false);
+  // Who already has each item, so staff can give 5 of 10 items to one maker
+  // and the rest to others without double-assigning.
+  const [itemMakers, setItemMakers] = useState<Record<string, ItemMaker[]>>({});
+  const [lastAssigned, setLastAssigned] = useState<string | null>(null);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
   // "saved" = pick a registered worker (existing flow).
   // "direct" = skip worker selection and trigger native share sheet so the
@@ -435,11 +439,28 @@ const AdminQuotationPreview = () => {
     });
   };
 
-  const chooseAssignMode = (mode: "saved" | "direct") => {
+  const creditorTaken = (itemId: string, makers = itemMakers) => (makers[itemId] ?? []).some(m => m.kind === "creditor");
+  const assignableItems = (mode: "saved" | "direct", makers = itemMakers) =>
+    items.filter(item => mode === "saved" || (eligibleCreditorItem(item) && !creditorTaken(item.id, makers)));
+  const notGivenItems = (mode: "saved" | "direct", makers = itemMakers) =>
+    assignableItems(mode, makers).filter(item => !(makers[item.id]?.length));
+
+  const chooseAssignMode = (mode: "saved" | "direct", makers = itemMakers) => {
     setAssignMode(mode);
-    const available = items.filter(item => mode === "saved" || eligibleCreditorItem(item));
-    // Multi-item custom orders may be split across makers; never assign them all by default.
-    setSelectedItemIds(new Set(mode === "direct" && available.length > 1 ? [] : available.map(item => item.id)));
+    const available = notGivenItems(mode, makers);
+    // Items of one order are often split across makers, so tick nothing by default
+    // unless only one item is left; staff tick the ones for this maker.
+    setSelectedItemIds(new Set(available.length === 1 ? [available[0].id] : []));
+  };
+
+  const refreshItemMakers = async () => {
+    try {
+      const makers = await loadItemMakers(items.map(item => item.id));
+      setItemMakers(makers);
+      return makers;
+    } catch {
+      return itemMakers;
+    }
   };
 
   const openAssignDialog = async (mode: "saved" | "direct" = "saved") => {
@@ -459,8 +480,12 @@ const AdminQuotationPreview = () => {
     } else {
       setJobDueDate("");
     }
-    chooseAssignMode(mode);
+    setLastAssigned(null);
+    setItemMakers({});
+    setSelectedItemIds(new Set());
+    setAssignMode(mode);
     setAssignOpen(true);
+    void refreshItemMakers().then(makers => chooseAssignMode(mode, makers));
     const { data, error } = await supabase.from("workers").select("id, name, whatsapp_number, trade")
       .eq("is_active", true).is("deleted_at", null).order("name");
     if (error) {
@@ -472,6 +497,24 @@ const AdminQuotationPreview = () => {
   };
 
   const openCreditorDialog = () => openAssignDialog("direct");
+
+  // After one maker is saved, stay open for the next maker while items are left.
+  const afterAssigned = async (summary: string) => {
+    const makers = await refreshItemMakers();
+    const left = notGivenItems(assignMode, makers);
+    if (left.length === 0) {
+      setAssignOpen(false);
+      setSelectedItemIds(new Set());
+      setLastAssigned(null);
+      return;
+    }
+    setLastAssigned(`${summary}. ${left.length} item(s) not given yet: tick them for the next maker, or close.`);
+    setSelectedWorker("");
+    setSupplierName("");
+    setSupplierPhone("");
+    setJobNotes("");
+    setSelectedItemIds(new Set(left.length === 1 ? [left[0].id] : []));
+  };
 
   const generateAndAssignJob = async (format: "jpg" | "pdf" | "assign" = "jpg") => {
     if (!q) return;
@@ -523,9 +566,8 @@ const AdminQuotationPreview = () => {
       }
 
       if (format === "assign") {
-        toast({ title: "Creditor assignment saved", description: "Track these items in Supplier Orders." });
-        setAssignOpen(false);
-        setSelectedItemIds(new Set());
+        toast({ title: "Creditor assignment saved", description: `${chosenItems.length} item(s) given to ${typedSupplier}. Track them in Incoming items.` });
+        await afterAssigned(`${chosenItems.length} item(s) given to ${typedSupplier}`);
         return;
       }
 
@@ -609,8 +651,7 @@ const AdminQuotationPreview = () => {
           description: `${chosenItems.length} item(s) assigned to ${worker!.name}${blobs.length > 1 ? ` (${blobs.length} pages)` : ""}`,
         });
       }
-      setAssignOpen(false);
-      setSelectedItemIds(new Set());
+      await afterAssigned(`${chosenItems.length} item(s) given to ${jobRecipient ?? "the maker"}`);
     } catch (e: any) {
       console.error("Job image generation failed:", e);
       toast({ title: "Image generation failed", description: e?.message ?? "Try again.", variant: "destructive" });
@@ -1190,23 +1231,47 @@ const AdminQuotationPreview = () => {
             </div>
 
             <div className="space-y-2">
-              <Label>Items to assign</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>Items for this maker · ഈ ആൾക്ക് കൊടുക്കേണ്ടവ ടിക്ക് ചെയ്യുക</Label>
+                <span className="text-xs text-muted-foreground">{selectedItemIds.size} selected</span>
+              </div>
+              {lastAssigned && <p className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">✓ {lastAssigned}</p>}
               {assignMode === "direct" && !items.some(eligibleCreditorItem) && <p className="text-sm text-muted-foreground">No undelivered custom items in this order.</p>}
-              <div className="max-h-64 space-y-2 overflow-auto rounded-md border border-border p-3">
-                {items.map((item, index) => (assignMode === "direct" && !eligibleCreditorItem(item)) ? null : (
-                  <label key={item.id} className="flex items-start gap-3 rounded-md border border-border/60 p-3">
-                    <Checkbox
-                      checked={selectedItemIds.has(item.id)}
-                      onCheckedChange={(checked) => toggleItemSelection(item.id, !!checked)}
-                      aria-label={`Select item ${index + 1}`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">Item #{index + 1}</p>
-                      <p className="text-sm text-muted-foreground">{item.description}</p>
-                      <p className="text-xs text-muted-foreground">Qty {item.quantity}{item.catalog_text ? ` · ${item.catalog_text}` : ""}</p>
-                    </div>
-                  </label>
-                ))}
+              {assignableItems(assignMode).length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" className="h-9"
+                    onClick={() => setSelectedItemIds(new Set(notGivenItems(assignMode).map(item => item.id)))}>
+                    Select all not given yet ({notGivenItems(assignMode).length})
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className="h-9" onClick={() => setSelectedItemIds(new Set())}>Clear</Button>
+                </div>
+              )}
+              <div className="max-h-72 space-y-2 overflow-auto rounded-md border border-border p-3">
+                {items.map((item, index) => {
+                  if (assignMode === "direct" && !eligibleCreditorItem(item)) return null;
+                  const makers = itemMakers[item.id] ?? [];
+                  const locked = assignMode === "direct" && creditorTaken(item.id);
+                  return (
+                    <label key={item.id} className={`flex items-start gap-3 rounded-md border p-3 ${locked ? "cursor-not-allowed border-border/40 bg-muted/40 opacity-70" : selectedItemIds.has(item.id) ? "border-primary bg-primary/5" : "border-border/60"}`}>
+                      <Checkbox
+                        checked={selectedItemIds.has(item.id)}
+                        disabled={locked}
+                        onCheckedChange={(checked) => toggleItemSelection(item.id, !!checked)}
+                        aria-label={`Select item ${index + 1}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">Item #{index + 1}</p>
+                        <p className="text-sm text-muted-foreground">{item.description}</p>
+                        <p className="text-xs text-muted-foreground">Qty {Math.max(0, item.quantity - (item.cancelled_qty ?? 0))}{item.catalog_text ? ` · ${item.catalog_text}` : ""}</p>
+                        {makers.length > 0 && (
+                          <p className={`mt-1 text-xs font-medium ${locked ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>
+                            Already with {makers.map(m => m.name).join(", ")}{locked ? " · change it in Incoming items" : ""}
+                          </p>
+                        )}
+                      </div>
+                    </label>
+                  );
+                })}
               </div>
             </div>
 
@@ -1222,7 +1287,7 @@ const AdminQuotationPreview = () => {
           </div>
 
           <DialogFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:px-6 sm:py-4">
-            <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={generatingJob} className="w-full sm:w-auto">Cancel</Button>
+            <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={generatingJob} className="w-full sm:w-auto">{lastAssigned ? "Done" : "Cancel"}</Button>
             {assignMode === "direct" && (
               <Button onClick={() => void generateAndAssignJob("assign")}
                 disabled={generatingJob || !supplierName || selectedItemIds.size === 0} className="w-full sm:w-auto">

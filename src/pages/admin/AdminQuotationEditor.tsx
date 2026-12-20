@@ -3123,6 +3123,19 @@ const AdminQuotationEditor = () => {
             <fieldset className="space-y-2 rounded-md border p-3">
               <legend className="px-1 text-sm font-medium">Choose items / ഐറ്റം തിരഞ്ഞെടുക്കുക</legend>
               <p className="text-xs text-muted-foreground">ഈ worker-ന് നൽകേണ്ട items മാത്രം തിരഞ്ഞെടുക്കുക. മറ്റുള്ളവ അടുത്ത worker-ന് വേറെ assign ചെയ്യാം.</p>
+              {(() => {
+                const free = items.filter((it) => !it._isNew && !Number(itemWorkMap[it.id]?.assigned ?? 0));
+                if (free.length < 2) return null;
+                return (
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" className="h-9"
+                      onClick={() => setSelectedItemIds(new Set(free.map((it) => it.id)))}>
+                      Select all not given yet ({free.length})
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" className="h-9" onClick={() => setSelectedItemIds(new Set())}>Clear</Button>
+                  </div>
+                );
+              })()}
               {items.filter((it) => !it._isNew).map((it, index) => {
       const previewImage = (it.item_image_url ?? "")
         .split(/\r?\n/)
@@ -3166,6 +3179,11 @@ const AdminQuotationEditor = () => {
             <p className="mt-1 text-[10px] font-medium text-muted-foreground">
               {it.fulfillment_route === "custom" ? "Custom / Production" : "Ready Stock"}
             </p>
+            {itemWorkMap[it.id]?.workers?.length ? (
+              <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Already with {itemWorkMap[it.id].workers.join(", ")}
+              </p>
+            ) : null}
           </div>
         </label>
       );
