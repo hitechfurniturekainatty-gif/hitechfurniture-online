@@ -55,7 +55,7 @@ export default function AdminIncoming() {
   const [maker, setMaker] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [follow, setFollow] = useState<{ row: IncomingRow; note: string; next: string } | null>(null);
+  const [follow, setFollow] = useState<{ row: IncomingRow; note: string; next: string; due: string } | null>(null);
   const [arrive, setArrive] = useState<IncomingRow | null>(null);
   const today = indiaDateKey();
 
@@ -82,13 +82,14 @@ export default function AdminIncoming() {
   async function saveFollow() {
     if (!follow) return;
     setBusy(follow.row.ref_id);
-    const { row, note, next } = follow;
+    const { row, note, next, due } = follow;
+    const dueChanged = !!due && due !== row.due_on;
     const res = row.kind === "worker"
-      ? await db.rpc("save_job_followup", { p_job_id: row.job_id, p_note: note, p_next: next || null })
-      : await db.from("supplier_orders").update({ followup_note: note.trim() || null, next_followup_on: next || null, last_followup_on: today }).eq("id", row.ref_id);
+      ? await db.rpc("save_job_followup", { p_job_id: row.job_id, p_note: note, p_next: next || null, p_due: dueChanged ? due : null })
+      : await db.from("supplier_orders").update({ followup_note: note.trim() || null, next_followup_on: next || null, last_followup_on: today, ...(dueChanged ? { expected_on: due } : {}) }).eq("id", row.ref_id);
     setBusy(null);
     if (res.error) return toast.error(res.error.message);
-    toast.success(next ? `Follow-up saved. Next call on ${shortDate(next)}.` : "Follow-up saved.");
+    toast.success([dueChanged ? `Due date now ${shortDate(due)}.` : null, next ? `Next call on ${shortDate(next)}.` : null].filter(Boolean).join(" ") || "Follow-up saved.");
     setFollow(null); void load();
   }
 
@@ -210,7 +211,7 @@ export default function AdminIncoming() {
                       )}
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         <Button size="sm" className="h-8" disabled={busy === r.ref_id} onClick={() => setArrive(r)}><CheckCircle2 className="mr-1 h-4 w-4" />Arrived</Button>
-                        <Button size="sm" variant="outline" className="h-8" onClick={() => setFollow({ row: r, note: r.followup_note ?? "", next: r.next_followup_on ?? "" })}><CalendarClock className="mr-1 h-4 w-4" />Follow-up</Button>
+                        <Button size="sm" variant="outline" className="h-8" onClick={() => setFollow({ row: r, note: r.followup_note ?? "", next: r.next_followup_on ?? "", due: r.due_on ?? "" })}><CalendarClock className="mr-1 h-4 w-4" />Follow-up / date</Button>
                         {r.maker_phone && <Button size="sm" variant="outline" className="h-8" asChild><a href={`tel:${r.maker_phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
                         {r.maker_phone && <Button size="sm" variant="outline" className="h-8" onClick={() => openWhatsAppApp(r.maker_phone, makerMessage(r))}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>}
                         {r.quotation_id && <Button size="sm" variant="outline" className="h-8" disabled={busy === "pdf-" + r.ref_id} onClick={() => void makerPdf(r)}>{busy === "pdf-" + r.ref_id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileDown className="mr-1 h-4 w-4" />}Work PDF</Button>}
@@ -231,6 +232,11 @@ export default function AdminIncoming() {
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5"><Label>What did they say?</Label><Textarea rows={3} value={follow?.note ?? ""} onChange={(e) => follow && setFollow({ ...follow, note: e.target.value })} placeholder="e.g. polish pending, will bring on Friday" /></div>
+            <div className="space-y-1.5">
+              <Label>Date it must reach our shop</Label>
+              <Input type="date" value={follow?.due ?? ""} onChange={(e) => follow && setFollow({ ...follow, due: e.target.value })} />
+              <p className="text-xs text-muted-foreground">Set 2 days before the customer's delivery when the work was given. Change it here any time; the work PDF and WhatsApp message use this date.{follow?.row.expected_delivery_date ? ` Customer delivery: ${shortDate(follow.row.expected_delivery_date)} (not shown to the maker).` : ""}</p>
+            </div>
             <div className="space-y-1.5"><Label>Next call on</Label><Input type="date" value={follow?.next ?? ""} min={today} onChange={(e) => follow && setFollow({ ...follow, next: e.target.value })} /></div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setFollow(null)}>Cancel</Button><Button onClick={() => void saveFollow()} disabled={!!busy}>Save</Button></DialogFooter>

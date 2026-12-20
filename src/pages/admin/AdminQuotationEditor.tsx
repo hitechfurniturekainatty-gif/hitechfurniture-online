@@ -3195,7 +3195,7 @@ const AdminQuotationEditor = () => {
             <div className="space-y-1.5">
               <Label>Required by / Delivery date for worker</Label>
               <Input type="date" value={jobDueDate} onChange={(e) => setJobDueDate(e.target.value)} />
-              <p className="text-[11px] text-muted-foreground">Choose the date this worker must finish/hand over the selected items. It defaults to 2 days before the customer delivery date so the item reaches us in time. The customer date is never shown to the worker.</p>
+              <p className="text-[11px] text-muted-foreground">Choose the date this worker must finish/hand over the selected items. It starts 2 days before the customer delivery date. Change it to any date you agree with the worker; you can also change it later in Incoming items. The customer date is never shown to the worker.</p>
             </div>
             <div className="space-y-1.5"><Label>Narration / Instructions (optional)</Label><Textarea rows={2} value={jobNotes} onChange={(e) => setJobNotes(e.target.value)} placeholder="e.g. finish before evening, polish type, special instruction..." /></div>
           </div>
