@@ -300,15 +300,8 @@ const AdminMyTrips = () => {
 
                       {s.q && (
                         <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
-                          <div className="flex items-center justify-between gap-2 text-sm">
-                            <span className="text-slate-600">Total (incl. GST)</span>
-                            <span className="font-semibold text-slate-800">{formatINR(Number(s.q.total ?? 0))}</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 text-sm">
-                            <span className="text-slate-600">Advance received</span>
-                            <span className="font-semibold text-slate-800">{formatINR(Number(s.q.advance_amount ?? 0))}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between gap-2 border-t border-amber-200 pt-1.5">
+                          {/* Delivery team sees only the balance still to collect, never the bill total. */}
+                          <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Balance to Collect</p>
                               <p className="font-display text-xl font-bold text-amber-900">{formatINR(balanceToCollect(s.q))}</p>

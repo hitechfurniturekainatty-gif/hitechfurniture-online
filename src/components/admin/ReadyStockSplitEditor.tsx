@@ -8,10 +8,13 @@ import { toast } from "@/hooks/use-toast";
 export const ReadyStockSplitEditor = ({
   itemId,
   quantity,
+  productId,
   onRouteChange,
 }: {
   itemId: string;
   quantity: number;
+  /** Catalog product of this line: lets staff take the free shop pieces and make only the rest. */
+  productId?: string | null;
   onRouteChange?: (route: "ready_stock" | "custom", readyQty: number, decision: "ready_stock" | "custom") => void;
 }) => {
   const [ready, setReady] = useState(0);
@@ -19,6 +22,7 @@ export const ReadyStockSplitEditor = ({
   const [draft, setDraft] = useState("0");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [free, setFree] = useState<number | null>(null);
 
   const load = async () => {
     if (!itemId || itemId.startsWith("tmp-")) return;
@@ -33,12 +37,17 @@ export const ReadyStockSplitEditor = ({
     setReady(value);
     setDecision((data?.stock_decision as "ready_stock" | "custom" | null) ?? null);
     setDraft(String(value));
+    if (productId) {
+      const { data: fs } = await db.rpc("item_free_stock", { p_item_id: itemId });
+      const row = Array.isArray(fs) ? fs[0] : null;
+      setFree(row ? Number(row.free) : null);
+    } else setFree(null);
     setLoading(false);
   };
 
   useEffect(() => {
     void load();
-  }, [itemId, quantity]);
+  }, [itemId, quantity, productId]);
 
   if (!itemId || itemId.startsWith("tmp-")) return null;
   if (loading) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
@@ -113,6 +122,25 @@ export const ReadyStockSplitEditor = ({
             ? `Ready ${ready}/${total}`
             : `Ready ${ready} · Custom ${pending}`}
         </span>
+      )}
+
+      {free != null && (
+        <span className={`text-[10px] font-medium ${free >= total ? "text-emerald-700" : free > 0 ? "text-amber-700" : "text-stone-600"}`}>
+          Shop free: {free}
+        </span>
+      )}
+      {free != null && free > 0 && free < total && !(decision === "custom" && ready === free) && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 border-amber-300 px-2 text-[11px]"
+          disabled={saving}
+          onClick={() => void persist(free, "custom")}
+          title="Take the free pieces from the shop and give only the rest to a worker or supplier"
+        >
+          Use {free} from shop · make {total - free}
+        </Button>
       )}
 
       {total > 1 && decision === "custom" && (

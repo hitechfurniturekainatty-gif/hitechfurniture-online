@@ -42,6 +42,8 @@ const AdminLoadingSheet = lazy(pageLoaders.AdminLoadingSheet);
 const AdminBillingSheet = lazy(pageLoaders.AdminBillingSheet);
 const AdminFeedback = lazy(pageLoaders.AdminFeedback);
 const AdminSupplierOrders = lazy(pageLoaders.AdminSupplierOrders);
+const AdminIncoming = lazy(pageLoaders.AdminIncoming);
+const AdminBillingQueue = lazy(pageLoaders.AdminBillingQueue);
 const AdminOrderBoard = lazy(pageLoaders.AdminOrderBoard);
 const AdminRateCard = lazy(pageLoaders.AdminRateCard);
 const AdminCleanup = lazy(pageLoaders.AdminCleanup);
@@ -167,6 +169,8 @@ const App = () => (
             <Route path="/admin/feedback" element={<OfficeStaffOnly><AdminFeedback /></OfficeStaffOnly>} />
             <Route path="/admin/order-board" element={<OfficeStaffOnly><AdminOrderBoard /></OfficeStaffOnly>} />
             <Route path="/admin/supplier-orders" element={<OfficeStaffOnly><AdminSupplierOrders /></OfficeStaffOnly>} />
+            <Route path="/admin/incoming" element={<OfficeStaffOnly><AdminIncoming /></OfficeStaffOnly>} />
+            <Route path="/admin/billing" element={<OfficeStaffOnly><AdminBillingQueue /></OfficeStaffOnly>} />
             <Route path="/admin/rate-card" element={<AdminRateCard />} />
             <Route path="/admin/cleanup" element={<OfficeStaffOnly><AdminCleanup /></OfficeStaffOnly>} />
             <Route path="/admin/enquiries" element={<AdminEnquiriesInbox />} />

@@ -105,12 +105,11 @@ export async function createDeliveryHandoffPdf(data: DeliveryPdfData): Promise<B
   doc.roundedRect(margin, y, pageW - margin * 2, 19, 2, 2, "F");
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text("ADVANCE RECEIVED", margin + 5, y + 6);
-  doc.text("ORDER BALANCE OUTSTANDING", pageW / 2 + 5, y + 6);
+  // Delivery team sees only what the customer still has to pay (no bill total, no advance).
+  doc.text("BALANCE TO COLLECT FROM CUSTOMER", margin + 5, y + 6);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  doc.text(money(data.advanceAmount), margin + 5, y + 14);
-  doc.text(money(data.balanceToCollect), pageW / 2 + 5, y + 14);
+  doc.text(money(data.balanceToCollect), margin + 5, y + 14);
   y += 26;
 
   doc.setFont("helvetica", "bold");

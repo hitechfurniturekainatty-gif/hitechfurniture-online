@@ -99,7 +99,7 @@ const DeliveryNote = () => {
   const downloadPdf = async () => { const blob = await buildPdf(); if (blob) downloadBlob(blob, `Delivery_${q.quotation_id.replace(/[^a-z0-9-]/gi, "_")}.pdf`); };
   const sharePdf = async () => {
     const blob = await buildPdf(); if (!blob) return;
-    const msg = `Delivery handoff · ${q.quotation_id}\n${q.party_name} · ${q.delivery_place || q.party_place}\n${selectedItems.length} item lines · Qty ${totalQty}\nOrder balance outstanding: ${formatINR(balance)}${routeName ? `\nRoute: ${routeName}` : ""}`;
+    const msg = `Delivery handoff · ${q.quotation_id}\n${q.party_name} · ${q.delivery_place || q.party_place}\n${selectedItems.length} item lines · Qty ${totalQty}\nBalance to collect: ${formatINR(balance)}${routeName ? `\nRoute: ${routeName}` : ""}`;
     await shareFilesNative([blob], `Delivery_${q.quotation_id.replace(/[^a-z0-9-]/gi, "_")}`, msg, "pdf");
   };
 
@@ -133,10 +133,7 @@ const DeliveryNote = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 border-b border-slate-200 bg-[#fbfcfa]">
-          <div className="border-r border-slate-200 p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Advance Received</p><p className="mt-1 font-display text-xl font-semibold text-slate-800">{formatINR(advance)}</p></div>
-          <div className="bg-[#fbf6ea] p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-[#7a6542]">Order balance outstanding</p><p className="mt-1 flex items-center gap-1 font-display text-2xl font-bold text-[#5f5038]"><IndianRupee className="h-5 w-5" />{new Intl.NumberFormat("en-IN", { maximumFractionDigits:0 }).format(balance)}</p></div>
-        </div>
+        <div className="border-b border-slate-200 bg-[#fbf6ea] p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-[#7a6542]">Balance to collect from customer</p><p className="mt-1 flex items-center gap-1 font-display text-2xl font-bold text-[#5f5038]"><IndianRupee className="h-5 w-5" />{new Intl.NumberFormat("en-IN", { maximumFractionDigits:0 }).format(balance)}</p></div>
 
         <div className="p-4">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-base">Load checklist</h2><span className="text-xs text-muted-foreground">{selectedItems.length} selected lines · Total qty {totalQty}</span></div>

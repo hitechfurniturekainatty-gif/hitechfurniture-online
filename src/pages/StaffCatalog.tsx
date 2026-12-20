@@ -75,6 +75,8 @@ export default function StaffCatalog() {
   const [stockEntry,setStockEntry] = useState<FloorEntry | null>(null);
   const [loadedAt,setLoadedAt] = useState<Date | null>(null);
   const [newSectionOpen,setNewSectionOpen] = useState(false);
+  // Pieces already held by confirmed orders (not delivered yet): the next customer must not be offered them.
+  const [held,setHeld] = useState<Record<string,number>>({});
   const revision = useRef(0);
   const lastLoadAt=useRef(0);
   const busy = useRef(false);
@@ -100,6 +102,12 @@ export default function StaffCatalog() {
         stock_quantity:b.stock_status==="out_of_stock"?0:1, is_bundle:true, product_images:[], product_variants:[],
       }));
       setProducts([...ps,...bundles] as FloorProduct[]);
+      try {
+        const { data: rs } = await db.rpc("get_reserved_stock");
+        const map: Record<string,number> = {};
+        ((rs ?? []) as { product_id: string; reserved: number }[]).forEach(r => { map[r.product_id] = Number(r.reserved) || 0; });
+        if (ticket === revision.current) setHeld(map);
+      } catch { /* best effort: show plain stock if the check fails */ }
       setLocations(ls as FloorLocation[]);
       setCategories(cs as Category[]);
       setSubCategories(sc as SubCategory[]);
@@ -135,6 +143,7 @@ export default function StaffCatalog() {
     return (building===ALL||loc?.building===building)&&(floor===ALL||loc?.floor===floor);
   },[locations,building,floor,section]);
   const sectionEntries = useMemo(()=>entries.filter(e=>e.location_id===section),[entries,section]);
+  const heldOf = useCallback((e:FloorEntry)=>e.kind==="product"?Math.min(e.stock,held[e.product.id]??0):0,[held]);
   const toReorder = useCallback((e:FloorEntry)=>({id:e.refId,kind:e.kind,product_name:e.product.product_name,product_code:e.product.product_code,cover_url:e.cover,color_label:e.variant?.color_name,stock:e.stock,location_id:e.location_id,floor_display_order:e.floor_display_order,variant_id:e.variant?.id??null}),[]);
   // Every item in every section (any stock), so staff can type a barcode / name and bring it to the section they are arranging.
   const searchPool = useMemo(()=>arrangeOpen?entries.map(e=>({...toReorder(e),location_text:e.location_id?locationLabel(locations.find(l=>l.id===e.location_id)):null})):[],[arrangeOpen,entries,locations,toReorder]);
@@ -144,12 +153,12 @@ export default function StaffCatalog() {
       if(!inScope(e)) return false;
       if(category!==ALL&&e.product.main_category_id!==category) return false;
       if(subCategory!==ALL&&e.product.sub_category_id!==subCategory) return false;
-      const available=e.stock>0&&e.product.stock_status!=="out_of_stock";
+      const available=e.stock-heldOf(e)>0&&e.product.stock_status!=="out_of_stock";
       if(stockView==="available"&&!available||stockView==="out"&&available) return false;
       return !q||[e.product.product_name,e.product.product_code,e.variant?.color_name].filter(Boolean).join(" ").toLowerCase().includes(q);
     });
     return reverse ? rows.reverse() : rows;
-  },[entries,inScope,category,subCategory,stockView,search,reverse]);
+  },[entries,inScope,category,subCategory,stockView,search,reverse,heldOf]);
   const scopeLabel = section!==ALL ? locationLabel(locations.find(l=>l.id===section))
     : building===NOT_PLACED ? "Not placed yet"
     : [building===ALL?"All locations":building,floor===ALL?null:floor].filter(Boolean).join(" / ");
@@ -232,7 +241,7 @@ export default function StaffCatalog() {
       :loading?<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{Array.from({length:6},(_,i)=><div key={i} className="h-64 animate-pulse rounded-2xl bg-stone-100" />)}</div>
       :!shown.length?<div className="rounded-2xl border border-dashed bg-white p-8 text-center"><Package className="mx-auto h-8 w-8 text-stone-400" /><p className="mt-3 font-medium">No items in this view</p><p className="mt-1 text-sm text-muted-foreground">Check the floor, section or stock filter.</p><Button variant="outline" className="mt-3" onClick={()=>{setSearch("");setCategory(ALL);setStockView("all");}}>Show all items here</Button></div>
       :<div className={listView?"space-y-1.5 sm:space-y-3":"grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4"}>
-        {shown.map((e,i)=><EntryCard key={e.key} entry={e} location={locations.find(l=>l.id===e.location_id)} index={i} list={listView} selecting={selecting} selected={selected.has(e.key)} onSelect={()=>setSelected(prev=>{const next=new Set(prev);next.has(e.key)?next.delete(e.key):next.add(e.key);return next;})} onOpen={()=>setViewerKey(e.key)} />)}
+        {shown.map((e,i)=><EntryCard key={e.key} entry={e} held={heldOf(e)} location={locations.find(l=>l.id===e.location_id)} index={i} list={listView} selecting={selecting} selected={selected.has(e.key)} onSelect={()=>setSelected(prev=>{const next=new Set(prev);next.has(e.key)?next.delete(e.key):next.add(e.key);return next;})} onOpen={()=>setViewerKey(e.key)} />)}
       </div>}
     </div>
     <CatalogPdfExportDialog open={pdfOpen} onOpenChange={setPdfOpen} allRows={entries} filteredRows={shown} lookup={pdfLookup} filters={<>{locationPickers}{categoryPickers}</>} filterLines={pdfFilterLines} scopeLabel={scopeLabel} loading={loading} />
@@ -242,7 +251,7 @@ export default function StaffCatalog() {
         <DialogHeader><DialogTitle>{viewed?toTitleCase(viewed.product.product_name):"Item"}</DialogTitle></DialogHeader>
         {viewed&&<>
           <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-stone-50">{viewed.cover?<img key={viewed.cover} {...productImgProps(viewed.cover,{widths:[640,960,1280],sizes:"(max-width: 640px) 100vw, 560px",fallbackWidth:960})} alt={viewed.product.product_name} className="h-full w-full object-contain" />:<Package className="h-12 w-12 text-stone-300" />}<Badge className="absolute left-2 top-2 bg-white text-stone-800">{viewerIndex+1} / {shown.length}</Badge></div>
-          <div className="flex items-center justify-between gap-3"><div><p className="text-xs text-muted-foreground">MRP</p><p className="font-display text-2xl font-semibold text-stone-900">{formatINR(viewed.product.mrp)}</p></div><Badge variant="outline">{viewed.product.is_bundle?(viewed.stock>0?"Set available":"Set unavailable"):viewed.stock+" here"}</Badge></div>
+          <div className="flex items-center justify-between gap-3"><div><p className="text-xs text-muted-foreground">MRP</p><p className="font-display text-2xl font-semibold text-stone-900">{formatINR(viewed.product.mrp)}</p></div><Badge variant="outline">{viewed.product.is_bundle?(viewed.stock>0?"Set available":"Set unavailable"):(heldOf(viewed)>0?(viewed.stock-heldOf(viewed)>0?(viewed.stock-heldOf(viewed))+" free · "+heldOf(viewed)+" booked":"Out of stock · "+heldOf(viewed)+" booked"):viewed.stock+" here")}</Badge></div>
           <p className="text-sm text-muted-foreground">{viewed.product.product_code}{viewed.variant?" · "+viewed.variant.color_name:""}</p>
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{locationLabel(locations.find(l=>l.id===viewed.location_id))}</p>
           {viewed.product.description&&<p className="whitespace-pre-line text-sm">{viewed.product.description}</p>}
@@ -263,12 +272,12 @@ export default function StaffCatalog() {
 function Picker({label,value,onChange,options,allLabel}:{label:string;value:string;onChange:(v:string)=>void;options:{id:string;label:string}[];allLabel?:string}) {
   return <div className="min-w-0 space-y-1.5"><Label className="text-xs text-stone-600">{label}</Label><Select value={value} onValueChange={onChange}><SelectTrigger className="h-11 rounded-xl bg-white" aria-label={label}><SelectValue /></SelectTrigger><SelectContent>{allLabel&&<SelectItem value={ALL}>{allLabel}</SelectItem>}{options.map(o=><SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>)}</SelectContent></Select></div>;
 }
-function EntryCard({entry:e,location,index,list,selecting,selected,onSelect,onOpen}:{entry:FloorEntry;location?:FloorLocation;index:number;list:boolean;selecting:boolean;selected:boolean;onSelect:()=>void;onOpen:()=>void}) {
+function EntryCard({entry:e,held=0,location,index,list,selecting,selected,onSelect,onOpen}:{entry:FloorEntry;held?:number;location?:FloorLocation;index:number;list:boolean;selecting:boolean;selected:boolean;onSelect:()=>void;onOpen:()=>void}) {
   return <Card className={"relative overflow-hidden rounded-2xl border-stone-200 bg-white shadow-sm transition hover:border-amber-300 "+(selected?"ring-2 ring-amber-400":"")}>
     {selecting&&<div className="absolute right-2 top-2 z-10 rounded-lg bg-white p-2"><Checkbox checked={selected} onCheckedChange={onSelect} aria-label={"Select "+e.product.product_name} /></div>}
     <button type="button" className={"w-full text-left "+(list?"flex items-center":"")} onClick={selecting?onSelect:onOpen} aria-label={"Open "+e.product.product_name}>
       <div className={"relative flex shrink-0 items-center justify-center bg-stone-50 "+(list?"h-16 w-16 sm:h-28 sm:w-28":"h-16 sm:h-auto sm:aspect-[4/3]")}>{e.cover?<img key={e.cover} {...productImgProps(e.cover,{widths:[240,360,540],sizes:"(max-width: 640px) 50vw, 280px",fallbackWidth:360})} alt="" loading="lazy" className="h-full w-full object-contain p-2" />:<Package className="h-8 w-8 text-stone-300" />}<span className="absolute left-2 top-2 rounded-full border bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-stone-700">{index+1}</span></div>
-      <div className="min-w-0 flex-1 space-y-0.5 p-1.5 sm:space-y-1.5 sm:p-3"><p className="truncate text-xs font-semibold leading-snug text-stone-900 sm:line-clamp-2 sm:whitespace-normal sm:text-sm">{toTitleCase(e.product.product_name)}</p><p className="truncate text-[11px] text-stone-500">{e.product.product_code}{e.variant?" · "+e.variant.color_name:""}</p><p className="font-display text-sm font-semibold text-stone-900 sm:text-lg">{formatINR(e.product.mrp)} <span className="font-sans text-[10px] font-normal text-stone-500">MRP</span></p><div className="flex flex-wrap gap-1"><span className={"rounded-md px-2 py-1 text-[10px] font-medium "+(e.stock>0&&e.product.stock_status!=="out_of_stock"?"bg-emerald-50 text-emerald-800":"bg-stone-100 text-stone-600")}>{e.product.is_bundle?(e.stock>0?"Set available":"Unavailable"):e.stock+" here"}</span>{!e.floor_display_order&&<span className="rounded-md bg-amber-50 px-2 py-1 text-[10px] text-amber-900">To arrange</span>}</div><p className="line-clamp-2 text-[10px] text-stone-500">{locationLabel(location)}</p></div>
+      <div className="min-w-0 flex-1 space-y-0.5 p-1.5 sm:space-y-1.5 sm:p-3"><p className="truncate text-xs font-semibold leading-snug text-stone-900 sm:line-clamp-2 sm:whitespace-normal sm:text-sm">{toTitleCase(e.product.product_name)}</p><p className="truncate text-[11px] text-stone-500">{e.product.product_code}{e.variant?" · "+e.variant.color_name:""}</p><p className="font-display text-sm font-semibold text-stone-900 sm:text-lg">{formatINR(e.product.mrp)} <span className="font-sans text-[10px] font-normal text-stone-500">MRP</span></p><div className="flex flex-wrap gap-1"><span className={"rounded-md px-2 py-1 text-[10px] font-medium "+(e.stock-held>0&&e.product.stock_status!=="out_of_stock"?"bg-emerald-50 text-emerald-800":"bg-stone-100 text-stone-600")}>{e.product.is_bundle?(e.stock>0?"Set available":"Unavailable"):held>0?(e.stock-held>0?(e.stock-held)+" free · "+held+" booked":"Out of stock · "+held+" booked"):e.stock+" here"}</span>{!e.floor_display_order&&<span className="rounded-md bg-amber-50 px-2 py-1 text-[10px] text-amber-900">To arrange</span>}</div><p className="line-clamp-2 text-[10px] text-stone-500">{locationLabel(location)}</p></div>
     </button>
   </Card>;
 }

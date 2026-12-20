@@ -175,6 +175,9 @@ type Product = {
   sub_category_id: string | null;
   primary_image_url?: string | null;
   product_images: { image_url: string }[];
+  stock_quantity?: number | null;
+  /** Free shop stock = stock minus pieces held by other confirmed, undelivered orders. */
+  free_stock?: number | null;
 };
 type MainCat = { id: string; name: string; image_url: string | null };
 type SubCat = { id: string; main_category_id: string; name: string; image_url: string | null };
@@ -245,7 +248,14 @@ const ProductRow = ({
     </div>
     <div className="min-w-0 flex-1">
       <p className="truncate text-sm font-medium">{p.product_name}</p>
-      <p className="text-xs text-muted-foreground">{p.product_code}</p>
+      <p className="text-xs text-muted-foreground">
+        {p.product_code}
+        {p.free_stock != null && (
+          <span className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${p.free_stock > 0 ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>
+            {p.free_stock > 0 ? `${p.free_stock} free in shop` : "Out of stock · make / order"}
+          </span>
+        )}
+      </p>
     </div>
     <span className="font-mono text-sm">{formatINR(p.offer_price ?? p.mrp)}</span>
   </button>
@@ -641,7 +651,7 @@ const AdminQuotationEditor = () => {
     const [{ data: pr }, { data: mc }, { data: sc }, bRes, biRes] = await Promise.all([
       supabase
         .from("products")
-        .select("id, product_name, product_code, mrp, offer_price, main_category_id, sub_category_id, primary_image_url, product_images(image_url)")
+        .select("id, product_name, product_code, mrp, offer_price, main_category_id, sub_category_id, primary_image_url, stock_quantity, product_images(image_url)")
         .eq("is_published", true)
         .is("deleted_at", null)
         .order("product_name", { ascending: true })
@@ -665,7 +675,22 @@ const AdminQuotationEditor = () => {
         .limit(500),
       (supabase as any).from("bundle_items").select("bundle_id"),
     ]);
-    setProducts((pr ?? []) as Product[]);
+    // Free stock: pieces held by other confirmed orders are not offered again.
+    let heldMap: Record<string, number> = {};
+    try {
+      const { data: rs } = await (supabase as any).rpc("get_reserved_stock");
+      ((rs ?? []) as { product_id: string; reserved: number }[]).forEach((r) => { heldMap[r.product_id] = Number(r.reserved) || 0; });
+    } catch { heldMap = {}; }
+    // This quotation's own held pieces are not "taken" from this quotation.
+    items.forEach((it) => {
+      if (!it.product_id || it.id.startsWith("tmp-")) return;
+      const own = it.fulfillment_route === "ready_stock" ? Number(it.quantity ?? 0) : Number(it.ready_stock_qty ?? 0);
+      if (q && !["drafted", "rejected", "delivered"].includes(q.status ?? "")) heldMap[it.product_id] = Math.max(0, (heldMap[it.product_id] ?? 0) - own);
+    });
+    setProducts(((pr ?? []) as Product[]).map((p) => ({
+      ...p,
+      free_stock: Math.max(0, Number(p.stock_quantity ?? 0) - (heldMap[p.id] ?? 0)),
+    })));
     setMainCats((mc ?? []) as MainCat[]);
     setSubCats((sc ?? []) as SubCat[]);
     const counts = new Map<string, number>();
@@ -706,8 +731,11 @@ const AdminQuotationEditor = () => {
       display_order: (items.reduce((m, i) => Math.max(m, i.display_order ?? -1), -1)) + 1,
       product_id: p.id,
       bundle_id: null,
-      fulfillment_route: "custom",
-      stock_decision: null,
+      // Free piece in the shop: pick it from stock (held for this order once confirmed).
+      // Nothing free: leave it to be made by a worker or ordered from a supplier.
+      fulfillment_route: (p.free_stock ?? 0) > 0 ? "ready_stock" : "custom",
+      ready_stock_qty: (p.free_stock ?? 0) > 0 ? 1 : 0,
+      stock_decision: (p.free_stock ?? 0) > 0 ? "ready_stock" : null,
       _isNew: true,
       _dirty: true,
     };
@@ -717,7 +745,10 @@ const AdminQuotationEditor = () => {
       return updated;
     });
     setProductPickerOpen(false);
-    toast({ title: "Item added" });
+    toast({
+      title: "Item added",
+      description: (p.free_stock ?? 0) > 0 ? `From shop stock (${p.free_stock} free).` : "Not in shop stock: give it to a worker or supplier after confirming.",
+    });
   };
 
   const addFromBundle = (b: Bundle) => {
@@ -936,6 +967,7 @@ const AdminQuotationEditor = () => {
           product_id: it.product_id,
           bundle_id: it.bundle_id,
           fulfillment_route: it.fulfillment_route ?? "ready_stock",
+          ...(it._isNew && it.stock_decision ? { stock_decision: it.stock_decision } : {}),
           dispatched_at: it.dispatched_at ?? null,
           delivered_at: it.delivered_at ?? null,
           client_item_key: it.client_item_key ?? null,
@@ -1434,8 +1466,11 @@ const AdminQuotationEditor = () => {
     if (q?.expected_delivery_date) {
       const [y, m, d] = q.expected_delivery_date.split("-").map(Number);
       const due = new Date(Date.UTC(y, m - 1, d));
-      due.setUTCDate(due.getUTCDate() - 1);
-      setJobDueDate(due.toISOString().slice(0, 10));
+      // Worker must hand over 2 days before the customer's delivery date (never the customer date itself).
+      due.setUTCDate(due.getUTCDate() - 2);
+      const todayIst = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+      const dueDay = due.toISOString().slice(0, 10);
+      setJobDueDate(dueDay < todayIst ? todayIst : dueDay);
     } else {
       setJobDueDate("");
     }
@@ -2414,6 +2449,7 @@ const AdminQuotationEditor = () => {
                       <ReadyStockSplitEditor
                         itemId={it.id}
                         quantity={Number(it.quantity) || 0}
+                        productId={it.product_id}
                         onRouteChange={(route, readyQty, decision) => {
                           setItems((prev) => {
                             const next = prev.map((row) =>
@@ -3159,7 +3195,7 @@ const AdminQuotationEditor = () => {
             <div className="space-y-1.5">
               <Label>Required by / Delivery date for worker</Label>
               <Input type="date" value={jobDueDate} onChange={(e) => setJobDueDate(e.target.value)} />
-              <p className="text-[11px] text-muted-foreground">Choose the date this worker must finish/hand over the selected items. It defaults to one day before the customer delivery date, but you can set any earlier date.</p>
+              <p className="text-[11px] text-muted-foreground">Choose the date this worker must finish/hand over the selected items. It defaults to 2 days before the customer delivery date so the item reaches us in time. The customer date is never shown to the worker.</p>
             </div>
             <div className="space-y-1.5"><Label>Narration / Instructions (optional)</Label><Textarea rows={2} value={jobNotes} onChange={(e) => setJobNotes(e.target.value)} placeholder="e.g. finish before evening, polish type, special instruction..." /></div>
           </div>

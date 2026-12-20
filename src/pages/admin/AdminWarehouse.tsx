@@ -126,6 +126,17 @@ const AdminWarehouse = () => {
   const [outsideDriver, setOutsideDriver] = useState("");
   const [outsidePhone, setOutsidePhone] = useState("");
   const [saving, setSaving] = useState(false);
+  // Accounts marks each order Billed on the Billing page before it goes out.
+  const [billed, setBilled] = useState<Record<string, { at: string | null; no: string | null }>>({});
+  useEffect(() => {
+    const ids = [...new Set(rows.map((r) => r.quotation_id))];
+    if (!ids.length) { setBilled({}); return; }
+    void (supabase as any).from("quotations").select("id,billed_at,bill_no").in("id", ids).then(({ data }: { data: { id: string; billed_at: string | null; bill_no: string | null }[] | null }) => {
+      const map: Record<string, { at: string | null; no: string | null }> = {};
+      (data ?? []).forEach((q) => { map[q.id] = { at: q.billed_at, no: q.bill_no }; });
+      setBilled(map);
+    });
+  }, [rows]);
 
   const load = async () => {
     if (!canAccess) return;
@@ -238,6 +249,7 @@ const AdminWarehouse = () => {
       });
       return;
     }
+    if (!billed[group.quotationId]?.at && !window.confirm("ഈ ഓർഡർ ഇതുവരെ bill ചെയ്തിട്ടില്ല (Billing page).\n\nBill ചെയ്യാതെ dispatch ചെയ്യണോ?")) return;
     setDispatchGroup(group);
     setVehicleChoice(vehicles[0]?.id ?? "outside");
     setOutsideNumber(group.dispatchVehicleNumber ?? "");
@@ -319,6 +331,9 @@ const AdminWarehouse = () => {
                   {allReady ? "Ready to Ship" : `${readyCount}/${pendingItems.length} ready`}
                 </Badge>
                 {customPending > 0 && <Badge variant="outline" className="text-[10px]">{customPending} custom pending</Badge>}
+                {mode !== "transit" && (billed[group.quotationId]?.at
+                  ? <Badge className="bg-emerald-600 text-[10px] hover:bg-emerald-600">Billed{billed[group.quotationId]?.no ? ` · ${billed[group.quotationId]?.no}` : ""}</Badge>
+                  : allReady ? <Link to="/admin/billing"><Badge variant="outline" className="border-amber-400 text-[10px] text-amber-800">Bill pending</Badge></Link> : null)}
               </div>
               <p className="mt-1 font-medium">{group.partyName}</p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">

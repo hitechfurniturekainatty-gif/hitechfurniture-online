@@ -551,6 +551,11 @@ const AdminQuotations = () => {
       toast({ title: "Create failed", description: error?.message, variant: "destructive" });
       return;
     }
+    // Every quotation keeps a lead in Leads & Follow-up (matched by phone, or a new converted lead),
+    // so the lead list shows the whole picture. Best effort: never blocks the new quotation.
+    if (isQuotation) {
+      try { await (supabase as any).rpc("link_quote_lead", { p_quotation_id: data.id }); } catch { /* ignore */ }
+    }
     // Link the freshly-created task back to the draft so the assignee can open it.
     if (sourceTaskId) {
       await supabase

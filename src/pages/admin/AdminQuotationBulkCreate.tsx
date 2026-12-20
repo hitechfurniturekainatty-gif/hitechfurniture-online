@@ -318,6 +318,8 @@ const AdminQuotationBulkCreate = () => {
         created_by: user?.id ?? null,
       }).select("id").single();
       if (qErr || !q) throw qErr ?? new Error("Failed to create quotation");
+      // Keep a lead for it in Leads & Follow-up (best effort).
+      try { await (supabase as any).rpc("link_quote_lead", { p_quotation_id: q.id }); } catch { /* ignore */ }
 
       // 3. Upload images
       const urls: Record<string, string> = {};
