@@ -135,6 +135,9 @@ export default function StaffCatalog() {
     return (building===ALL||loc?.building===building)&&(floor===ALL||loc?.floor===floor);
   },[locations,building,floor,section]);
   const sectionEntries = useMemo(()=>entries.filter(e=>e.location_id===section),[entries,section]);
+  const toReorder = useCallback((e:FloorEntry)=>({id:e.refId,kind:e.kind,product_name:e.product.product_name,product_code:e.product.product_code,cover_url:e.cover,color_label:e.variant?.color_name,stock:e.stock,location_id:e.location_id,floor_display_order:e.floor_display_order,variant_id:e.variant?.id??null}),[]);
+  // Every item in every section (any stock), so staff can type a barcode / name and bring it to the section they are arranging.
+  const searchPool = useMemo(()=>arrangeOpen?entries.map(e=>({...toReorder(e),location_text:e.location_id?locationLabel(locations.find(l=>l.id===e.location_id)):null})):[],[arrangeOpen,entries,locations,toReorder]);
   const shown = useMemo(()=>{
     const q=search.trim().toLowerCase();
     const rows=entries.filter(e=>{
@@ -217,10 +220,10 @@ export default function StaffCatalog() {
           <Button variant="outline" size="icon" className="h-9 w-9" onClick={()=>setListView(v=>!v)} aria-label={listView?"Show grid":"Show list"}>{listView?<Grid2X2 className="h-4 w-4" />:<List className="h-4 w-4" />}</Button>
           {canArrange&&<Button size="sm" variant="outline" onClick={()=>setSelecting(v=>!v)} disabled={loading}>{selecting?"Done selecting":"Select to move"}</Button>}
           {isOfficeStaff&&<Button size="sm" variant="outline" onClick={()=>setNewSectionOpen(true)} disabled={loading}><Plus className="mr-1.5 h-4 w-4" /> New section</Button>}
-          {canArrange&&<Button size="sm" className="bg-amber-200 text-amber-950 hover:bg-amber-300" onClick={()=>setArrangeOpen(true)} disabled={loading||section===ALL||!sectionEntries.length}><ArrowUpDown className="mr-1.5 h-4 w-4" /> Arrange Display</Button>}
+          {canArrange&&<Button size="sm" className="bg-amber-200 text-amber-950 hover:bg-amber-300" onClick={()=>setArrangeOpen(true)} disabled={loading||section===ALL}><ArrowUpDown className="mr-1.5 h-4 w-4" /> Arrange Display</Button>}
         </div>
       </div>
-      {canArrange&&section===ALL&&building!==NOT_PLACED&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ക്രമം മാറ്റാൻ ഒരു Section / Part തിരഞ്ഞെടുക്കുക, എന്നിട്ട് Arrange Display. “General” ഫ്ലോറിലെ പൊതുഭാഗമാണ്.{unplaced>0?" "+unplaced+" സാധനത്തിന് ഇനിയും സ്ഥലം കൊടുത്തിട്ടില്ല: Shop / Godown-ൽ “Not placed yet” എടുത്ത്, Select to move.":""}</p>}
+      {canArrange&&section===ALL&&building!==NOT_PLACED&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ക്രമം മാറ്റാൻ ഒരു Section / Part തിരഞ്ഞെടുക്കുക, എന്നിട്ട് Arrange Display. അവിടെ ബാർകോഡ് / കോഡ് / പേര് അടിച്ചാൽ മറ്റൊരു സ്ഥലത്തുള്ള സാധനം നേരെ ഈ Section-ലേക്ക് കൊണ്ടുവരാം. “General” ഫ്ലോറിലെ പൊതുഭാഗമാണ്.{unplaced>0?" "+unplaced+" സാധനത്തിന് ഇനിയും സ്ഥലം കൊടുത്തിട്ടില്ല: Shop / Godown-ൽ “Not placed yet” എടുത്ത്, Select to move.":""}</p>}
       {canArrange&&building===NOT_PLACED&&<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">ഈ സാധനങ്ങൾക്ക് ഇനിയും floor / section കൊടുത്തിട്ടില്ല. പേര് search ചെയ്യുക, Select to move അമർത്തി തിരഞ്ഞെടുക്കുക, Move selected.</p>}
       {selecting&&<div className="sticky top-20 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 shadow-sm">
         <span className="text-sm font-medium">{selectedRows.length} selected</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={()=>setSelected(new Set(shown.map(e=>e.key)))}>Select all</Button><Button size="sm" onClick={()=>setMoveEntries(selectedRows)} disabled={!selectedRows.length}>Move selected <ArrowRight className="ml-1 h-4 w-4" /></Button></div>
@@ -233,7 +236,7 @@ export default function StaffCatalog() {
       </div>}
     </div>
     <CatalogPdfExportDialog open={pdfOpen} onOpenChange={setPdfOpen} allRows={entries} filteredRows={shown} lookup={pdfLookup} filters={<>{locationPickers}{categoryPickers}</>} filterLines={pdfFilterLines} scopeLabel={scopeLabel} loading={loading} />
-    <FloorReorderDialog open={arrangeOpen&&canArrange} onOpenChange={setArrangeOpen} locationLabel={scopeLabel} items={sectionEntries.map(e=>({id:e.refId,kind:e.kind,product_name:e.product.product_name,product_code:e.product.product_code,cover_url:e.cover,color_label:e.variant?.color_name,stock:e.stock,location_id:e.location_id,floor_display_order:e.floor_display_order}))} onSaved={()=>void updated()} allLocations={locations} />
+    <FloorReorderDialog open={arrangeOpen&&canArrange} onOpenChange={setArrangeOpen} locationLabel={scopeLabel} items={sectionEntries.map(toReorder)} onSaved={()=>void updated()} allLocations={locations} targetLocationId={section!==ALL?section:null} searchItems={searchPool} />
     <Dialog open={!!viewed} onOpenChange={o=>{if(!o)setViewerKey(null);}}>
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-lg overflow-y-auto rounded-2xl p-4 sm:p-6">
         <DialogHeader><DialogTitle>{viewed?toTitleCase(viewed.product.product_name):"Item"}</DialogTitle></DialogHeader>

@@ -69,3 +69,67 @@ it("never saves an arrangement across separate sections", () => {
   expect(rpc).not.toHaveBeenCalled();
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Choose one section to arrange" }));
 });
+
+const elsewhere: ReorderItem[] = [
+  { id: "sofa-1", product_name: "Corner Sofa", product_code: "ACP59", location_id: "ground-b", floor_display_order: 30, stock: 2, location_text: "Main Shop / Ground / Part B" },
+  { id: "cot-1", product_name: "Cot 5ft", product_code: "IROK27", location_id: null, floor_display_order: 0, stock: 1 },
+];
+function showWithSearch() {
+  const onSaved = vi.fn();
+  const onOpenChange = vi.fn();
+  render(<FloorReorderDialog open onOpenChange={onOpenChange} onSaved={onSaved} items={items.slice(0, 2)}
+    locationLabel="Main Shop / 1st Floor / Part A" allLocations={[section]} targetLocationId={section.id}
+    searchItems={[...items.slice(0, 2), ...elsewhere]} />);
+  return { onSaved, onOpenChange };
+}
+
+it("finds an item by barcode typed loosely and brings it into the section being arranged", async () => {
+  const { onSaved } = showWithSearch();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search item to bring here" }), { target: { value: "acp 59" } });
+  const results = screen.getByRole("list", { name: "Search results" });
+  expect(results).toHaveTextContent("Now: Main Shop / Ground / Part B");
+  fireEvent.click(within(results).getByRole("button", { name: "Bring Corner Sofa (ACP59) here" }));
+  await waitFor(() => expect(within(screen.getByRole("list", { name: "Walking order" })).getAllByRole("listitem")).toHaveLength(3));
+  expect(rpc).toHaveBeenCalledWith("save_staff_floor", expect.objectContaining({
+    p_action: "move", p_location: section.id,
+    p_items: [{ id: "sofa-1", kind: "product", location_id: "ground-b", floor_display_order: 30 }],
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Save Arrangement" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(rpc).toHaveBeenLastCalledWith("save_staff_floor", expect.objectContaining({
+    p_action: "arrange",
+    p_items: [
+      { id: "item-1", kind: "product", location_id: section.id, floor_display_order: 1 },
+      { id: "item-2", kind: "product", location_id: section.id, floor_display_order: 2 },
+      { id: "sofa-1", kind: "product", location_id: section.id, floor_display_order: 0 },
+    ],
+  }));
+});
+
+it("brings a single exact code match on Enter, as a barcode scanner sends it", async () => {
+  showWithSearch();
+  const box = screen.getByRole("searchbox", { name: "Search item to bring here" });
+  fireEvent.change(box, { target: { value: "IROK27" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith("save_staff_floor", expect.objectContaining({
+    p_action: "move", p_location: section.id, p_items: [{ id: "cot-1", kind: "product", location_id: null, floor_display_order: 0 }],
+  })));
+});
+
+it("marks items already in this section instead of moving them again", () => {
+  showWithSearch();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search item to bring here" }), { target: { value: "seat 1" } });
+  const results = screen.getByRole("list", { name: "Search results" });
+  expect(results).toHaveTextContent("Already in this section");
+  expect(within(results).queryByRole("button", { name: /Bring Seat 1/ })).not.toBeInTheDocument();
+});
+
+it("refreshes the catalog when the dialog closes after an item was brought in", async () => {
+  const { onSaved, onOpenChange } = showWithSearch();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search item to bring here" }), { target: { value: "cot" } });
+  fireEvent.click(screen.getByRole("button", { name: "Bring Cot 5ft (IROK27) here" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Close" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onSaved).toHaveBeenCalledOnce();
+});
