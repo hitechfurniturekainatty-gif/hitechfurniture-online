@@ -443,7 +443,7 @@ const AdminQuotationPreview = () => {
   const assignableItems = (mode: "saved" | "direct", makers = itemMakers) =>
     items.filter(item => mode === "saved" || (eligibleCreditorItem(item) && !creditorTaken(item.id, makers)));
   const notGivenItems = (mode: "saved" | "direct", makers = itemMakers) =>
-    assignableItems(mode, makers).filter(item => !(makers[item.id]?.length));
+    assignableItems(mode, makers).filter(item => eligibleCreditorItem(item) && !(makers[item.id]?.length));
 
   const chooseAssignMode = (mode: "saved" | "direct", makers = itemMakers) => {
     setAssignMode(mode);
@@ -1237,7 +1237,7 @@ const AdminQuotationPreview = () => {
               </div>
               {lastAssigned && <p className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">✓ {lastAssigned}</p>}
               {assignMode === "direct" && !items.some(eligibleCreditorItem) && <p className="text-sm text-muted-foreground">No undelivered custom items in this order.</p>}
-              {assignableItems(assignMode).length > 1 && (
+              {notGivenItems(assignMode).length > 1 && (
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" variant="outline" className="h-9"
                     onClick={() => setSelectedItemIds(new Set(notGivenItems(assignMode).map(item => item.id)))}>
