@@ -38,3 +38,16 @@ describe("billing queue", () => {
     expect(all[0].ready).toBe(all[0].open);
   });
 });
+
+import { groupByQuotation } from "./AdminIncoming";
+describe("groupByQuotation", () => {
+  it("keeps the same item on two quotations apart and groups lines by quotation", () => {
+    const base = { kind: "supplier" as const, job_id: null, party_phone: null, party_place: null, qty: 1, done_qty: null, maker_name: "ACP", maker_phone: null, ordered_on: null, next_followup_on: null, last_followup_on: null, followup_note: null, image_url: null, expected_delivery_date: null };
+    const g = groupByQuotation([
+      { ...base, ref_id: "1", quotation_id: "q1", quotation_code: "A-1", party_name: "X", item_text: "Flower stand", due_on: "2026-12-24" },
+      { ...base, ref_id: "2", quotation_id: "q2", quotation_code: "A-2", party_name: "Y", item_text: "Flower stand", due_on: "2026-12-22" },
+      { ...base, ref_id: "3", quotation_id: "q1", quotation_code: "A-1", party_name: "X", item_text: "Coffee table", due_on: "2026-12-26" },
+    ]);
+    expect(g.map((x) => [x.key, x.rows.length])).toEqual([["q2", 1], ["q1", 2]]);
+  });
+});

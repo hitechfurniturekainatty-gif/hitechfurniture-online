@@ -3181,7 +3181,7 @@ const AdminQuotationEditor = () => {
             </p>
             {itemWorkMap[it.id]?.workers?.length ? (
               <p className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                Already with {itemWorkMap[it.id].workers.join(", ")}
+                Given to {itemWorkMap[it.id].workers.join(", ")} for this quotation
               </p>
             ) : null}
           </div>

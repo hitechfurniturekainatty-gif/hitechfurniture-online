@@ -1265,7 +1265,7 @@ const AdminQuotationPreview = () => {
                         <p className="text-xs text-muted-foreground">Qty {Math.max(0, item.quantity - (item.cancelled_qty ?? 0))}{item.catalog_text ? ` · ${item.catalog_text}` : ""}</p>
                         {makers.length > 0 && (
                           <p className={`mt-1 text-xs font-medium ${locked ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"}`}>
-                            Already with {makers.map(m => m.name).join(", ")}{locked ? " · change it in Incoming items" : ""}
+                            Given to {makers.map(m => m.name).join(", ")} for this quotation{locked ? " · change it in Incoming items" : ""}
                           </p>
                         )}
                       </div>

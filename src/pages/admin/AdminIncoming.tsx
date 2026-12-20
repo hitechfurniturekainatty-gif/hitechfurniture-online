@@ -48,6 +48,20 @@ export function makerMessage(r: IncomingRow): string {
   ].filter(Boolean).join("\n");
 }
 
+/** Group rows by quotation, so each quotation shows its own pending items (never mixed with another quotation). */
+export type IncomingGroup = { key: string; head: IncomingRow; rows: IncomingRow[]; firstDue: string | null };
+export function groupByQuotation(rows: IncomingRow[]): IncomingGroup[] {
+  const map = new Map<string, IncomingGroup>();
+  for (const r of rows) {
+    const key = r.quotation_id ?? `shop-${r.kind}-${r.ref_id}`;
+    const g = map.get(key) ?? { key, head: r, rows: [], firstDue: null };
+    g.rows.push(r);
+    if (r.due_on && (!g.firstDue || r.due_on < g.firstDue)) g.firstDue = r.due_on;
+    map.set(key, g);
+  }
+  return [...map.values()].sort((a, b) => (a.firstDue ?? "9999").localeCompare(b.firstDue ?? "9999") || code(a.head).localeCompare(code(b.head)));
+}
+
 export default function AdminIncoming() {
   const [rows, setRows] = useState<IncomingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,6 +92,8 @@ export default function AdminIncoming() {
       .sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999") || code(a).localeCompare(code(b)));
   }, [rows, view, maker, search, today]);
   const dueToday = rows.filter((r) => incomingState(r, today) !== "ok").length;
+  const groups = useMemo(() => groupByQuotation(shown), [shown]);
+  const quoteCount = useMemo(() => new Set(rows.map((r) => r.quotation_id ?? r.ref_id)).size, [rows]);
 
   async function saveFollow() {
     if (!follow) return;
@@ -159,13 +175,13 @@ export default function AdminIncoming() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl">Incoming items · വരാനുള്ളത്</h1>
-            <p className="text-sm text-muted-foreground">Everything given to workers and suppliers that has not reached the shop yet. Call, note the reply, and tap Arrived when it comes.</p>
+            <p className="text-sm text-muted-foreground">Quotation by quotation: what each order is still waiting for from workers and suppliers. Call, note the reply, and tap Arrived when an item comes.</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className="mr-1 h-4 w-4" />Refresh</Button>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">To arrive</p><p className="text-2xl font-bold">{rows.length}</p></CardContent></Card>
+          <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Quotations waiting</p><p className="text-2xl font-bold">{quoteCount}</p><p className="text-[11px] text-muted-foreground">{rows.length} item line(s)</p></CardContent></Card>
           <Card className={dueToday ? "border-amber-400" : ""}><CardContent className="p-3"><p className="text-xs text-muted-foreground">Call today / late</p><p className="text-2xl font-bold">{dueToday}</p></CardContent></Card>
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Makers</p><p className="text-2xl font-bold">{makers.length}</p></CardContent></Card>
         </div>
@@ -186,37 +202,54 @@ export default function AdminIncoming() {
 
         {loading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
           : shown.length === 0 ? <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">Nothing waiting here.</p>
-          : <div className="space-y-2">
-            {shown.map((r) => {
-              const st = incomingState(r, today);
+          : <div className="space-y-3">
+            {groups.map((g) => {
+              const h = g.head;
+              const late = g.rows.some((r) => incomingState(r, today) === "late");
+              const call = !late && g.rows.some((r) => incomingState(r, today) === "call");
               return (
-                <Card key={r.kind + r.ref_id} className={st === "late" ? "border-red-300" : st === "call" ? "border-amber-300" : ""}>
-                  <CardContent className="flex gap-3 p-3">
-                    {r.image_url ? <img src={r.image_url} alt="" className="h-16 w-16 shrink-0 rounded-md bg-muted object-contain" loading="lazy" />
-                      : <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-muted">{r.kind === "worker" ? <Hammer className="h-6 w-6 text-muted-foreground" /> : <Truck className="h-6 w-6 text-muted-foreground" />}</div>}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="flex flex-wrap items-center gap-x-1.5 text-sm font-semibold">
-                        {r.quotation_id ? <Link to={`/admin/quotations/${r.quotation_id}`} className="font-mono text-primary underline-offset-2 hover:underline">{code(r)}</Link> : <span className="font-mono">{code(r)}</span>}
-                        {r.party_name && <span>· {r.party_name}</span>}
-                        {r.party_phone && <a href={`tel:${r.party_phone}`} className="font-normal text-muted-foreground">· {r.party_phone}</a>}
-                      </p>
-                      <p className="text-sm">{r.item_text} <span className="font-semibold">× {r.qty}</span>{r.kind === "worker" && r.done_qty ? <span className="text-xs text-muted-foreground"> · worker says {r.done_qty} done</span> : null}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <Badge variant="outline" className="gap-1">{r.kind === "worker" ? <Hammer className="h-3 w-3" /> : <Truck className="h-3 w-3" />}{r.maker_name ?? "Not set"}</Badge>
-                        <Badge variant={st === "late" ? "destructive" : "secondary"}>{st === "late" ? "Late · was due " : "Due "}{shortDate(r.due_on)}</Badge>
-                        {r.expected_delivery_date && <span className="text-muted-foreground">Customer delivery {shortDate(r.expected_delivery_date)}</span>}
+                <Card key={g.key} className={late ? "border-red-300" : call ? "border-amber-300" : ""}>
+                  <CardContent className="space-y-2 p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-2">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-x-1.5 text-base font-semibold">
+                          {h.quotation_id ? <Link to={`/admin/quotations/${h.quotation_id}`} className="font-mono text-primary underline-offset-2 hover:underline">{code(h)}</Link> : <span className="font-mono">{code(h)}</span>}
+                          {h.party_name && <span>· {h.party_name}</span>}
+                        </p>
+                        <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                          {h.party_phone && <a href={`tel:${h.party_phone}`} className="underline-offset-2 hover:underline">{h.party_phone}</a>}
+                          {h.party_place && <span>{h.party_place}</span>}
+                          {h.expected_delivery_date && <span>Customer delivery {shortDate(h.expected_delivery_date)}</span>}
+                        </p>
                       </div>
-                      {(r.followup_note || r.next_followup_on) && (
-                        <p className="text-xs text-muted-foreground"><CalendarClock className="mr-1 inline h-3 w-3" />{r.followup_note ?? ""}{r.next_followup_on ? ` · next call ${shortDate(r.next_followup_on)}` : ""}{r.last_followup_on ? ` · last ${shortDate(r.last_followup_on)}` : ""}</p>
-                      )}
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        <Button size="sm" className="h-8" disabled={busy === r.ref_id} onClick={() => setArrive(r)}><CheckCircle2 className="mr-1 h-4 w-4" />Arrived</Button>
-                        <Button size="sm" variant="outline" className="h-8" onClick={() => setFollow({ row: r, note: r.followup_note ?? "", next: r.next_followup_on ?? "", due: r.due_on ?? "" })}><CalendarClock className="mr-1 h-4 w-4" />Follow-up / date</Button>
-                        {r.maker_phone && <Button size="sm" variant="outline" className="h-8" asChild><a href={`tel:${r.maker_phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
-                        {r.maker_phone && <Button size="sm" variant="outline" className="h-8" onClick={() => openWhatsAppApp(r.maker_phone, makerMessage(r))}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>}
-                        {r.quotation_id && <Button size="sm" variant="outline" className="h-8" disabled={busy === "pdf-" + r.ref_id} onClick={() => void makerPdf(r)}>{busy === "pdf-" + r.ref_id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileDown className="mr-1 h-4 w-4" />}Work PDF</Button>}
-                      </div>
+                      <Badge variant={late ? "destructive" : "secondary"}>{g.rows.length} item(s) to come</Badge>
                     </div>
+                    {g.rows.map((r) => {
+                      const st = incomingState(r, today);
+                      return (
+                        <div key={r.kind + r.ref_id} className={`flex gap-3 rounded-md border p-2 ${st === "late" ? "border-red-200 bg-red-50/50 dark:bg-red-950/20" : st === "call" ? "border-amber-200 bg-amber-50/50 dark:bg-amber-950/20" : "border-border/60"}`}>
+                          {r.image_url ? <img src={r.image_url} alt="" className="h-14 w-14 shrink-0 rounded-md bg-muted object-contain" loading="lazy" />
+                            : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-muted">{r.kind === "worker" ? <Hammer className="h-5 w-5 text-muted-foreground" /> : <Truck className="h-5 w-5 text-muted-foreground" />}</div>}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-sm">{r.item_text} <span className="font-semibold">× {r.qty}</span>{r.kind === "worker" && r.done_qty ? <span className="text-xs text-muted-foreground"> · worker says {r.done_qty} done</span> : null}</p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                              <Badge variant="outline" className="gap-1">{r.kind === "worker" ? <Hammer className="h-3 w-3" /> : <Truck className="h-3 w-3" />}{r.maker_name ?? "Not set"}</Badge>
+                              <Badge variant={st === "late" ? "destructive" : "secondary"}>{st === "late" ? "Late · was due " : "Due "}{shortDate(r.due_on)}</Badge>
+                            </div>
+                            {(r.followup_note || r.next_followup_on) && (
+                              <p className="text-xs text-muted-foreground"><CalendarClock className="mr-1 inline h-3 w-3" />{r.followup_note ?? ""}{r.next_followup_on ? ` · next call ${shortDate(r.next_followup_on)}` : ""}{r.last_followup_on ? ` · last ${shortDate(r.last_followup_on)}` : ""}</p>
+                            )}
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <Button size="sm" className="h-8" disabled={busy === r.ref_id} onClick={() => setArrive(r)}><CheckCircle2 className="mr-1 h-4 w-4" />Arrived</Button>
+                              <Button size="sm" variant="outline" className="h-8" onClick={() => setFollow({ row: r, note: r.followup_note ?? "", next: r.next_followup_on ?? "", due: r.due_on ?? "" })}><CalendarClock className="mr-1 h-4 w-4" />Follow-up / date</Button>
+                              {r.maker_phone && <Button size="sm" variant="outline" className="h-8" asChild><a href={`tel:${r.maker_phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
+                              {r.maker_phone && <Button size="sm" variant="outline" className="h-8" onClick={() => openWhatsAppApp(r.maker_phone, makerMessage(r))}><MessageCircle className="mr-1 h-4 w-4" />WhatsApp</Button>}
+                              {r.quotation_id && <Button size="sm" variant="outline" className="h-8" disabled={busy === "pdf-" + r.ref_id} onClick={() => void makerPdf(r)}>{busy === "pdf-" + r.ref_id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileDown className="mr-1 h-4 w-4" />}Work PDF</Button>}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </CardContent>
                 </Card>
               );
