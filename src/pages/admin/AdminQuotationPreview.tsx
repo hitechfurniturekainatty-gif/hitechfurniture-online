@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { mergedQuotationItemNotes } from "@/lib/outputBooksNarration";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/button";
@@ -473,13 +473,12 @@ const AdminQuotationPreview = () => {
     setJobNotes("");
     setSupplierName("");
     setSupplierPhone("");
-    const promised = q.expected_delivery_date ? new Date(q.expected_delivery_date) : null;
-    if (promised && !Number.isNaN(promised.getTime())) {
-      promised.setDate(promised.getDate() - 2);
-      setJobDueDate(promised.getTime() > Date.now() ? promised.toISOString().slice(0, 10) : "");
-    } else {
-      setJobDueDate("");
-    }
+    // Creditor date: 2 days before the customer's date; with no customer date (or one already past), a week from today.
+    // Same rule the database uses, so the PDF always shows the date that is saved. Staff can change it.
+    const todayIst = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const plusDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const fromCustomer = q.expected_delivery_date ? plusDays(String(q.expected_delivery_date).slice(0, 10), -2) : null;
+    setJobDueDate(fromCustomer && fromCustomer >= todayIst ? fromCustomer : plusDays(todayIst, 7));
     setLastAssigned(null);
     setItemMakers({});
     setSelectedItemIds(new Set());
@@ -497,6 +496,13 @@ const AdminQuotationPreview = () => {
   };
 
   const openCreditorDialog = () => openAssignDialog("direct");
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("assign") !== "1" || !q || loading || !items.length) return;
+    const next = new URLSearchParams(searchParams); next.delete("assign"); setSearchParams(next, { replace: true });
+    void openAssignDialog("direct");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, q, loading, items.length]);
 
   // After one maker is saved, stay open for the next maker while items are left.
   const afterAssigned = async (summary: string) => {
@@ -1064,24 +1070,13 @@ const AdminQuotationPreview = () => {
           {canShare && (
             <Button
               variant="secondary"
-              onClick={() => void openAssignDialog()}
-              disabled={sharing || generatingJob || items.length === 0}
-              className="h-11 flex-1 sm:flex-initial"
-            >
-              {generatingJob ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardHat className="mr-2 h-4 w-4" />}
-              Assign Job
-            </Button>
-          )}
-          {canShare && (
-            <Button
-              variant="outline"
               onClick={openCreditorDialog}
               disabled={sharing || generatingJob || items.length === 0}
               className="h-11 flex-1 sm:flex-initial"
-              title="Assign custom items to a creditor"
+              title="Give custom / to-make items to a creditor"
             >
-              <Share2 className="mr-2 h-4 w-4 text-primary" />
-              Assign Creditor
+              {generatingJob ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardHat className="mr-2 h-4 w-4" />}
+              Assign Job · Creditor
             </Button>
           )}
           {canShare && (
@@ -1141,12 +1136,12 @@ const AdminQuotationPreview = () => {
       <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
         <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-full flex-col gap-0 rounded-none p-0 sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-lg">
           <DialogHeader className="shrink-0 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
-            <DialogTitle className="font-display text-xl sm:text-2xl">Assign job work</DialogTitle>
+            <DialogTitle className="font-display text-xl sm:text-2xl">Assign job to a creditor</DialogTitle>
           </DialogHeader>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
-            {/* Mode picker — Saved Worker vs Direct WhatsApp / native share */}
-            <div className="space-y-2">
+            {/* Workers and creditors are one list now: only the creditor list is offered. */}
+            <div className="hidden space-y-2">
               <Label>Send to</Label>
               <RadioGroup
                 value={assignMode}
@@ -1289,11 +1284,21 @@ const AdminQuotationPreview = () => {
           <DialogFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:px-6 sm:py-4">
             <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={generatingJob} className="w-full sm:w-auto">{lastAssigned ? "Done" : "Cancel"}</Button>
             {assignMode === "direct" && (
-              <Button onClick={() => void generateAndAssignJob("assign")}
+              <Button variant="outline" onClick={() => void generateAndAssignJob("assign")}
                 disabled={generatingJob || !supplierName || selectedItemIds.size === 0} className="w-full sm:w-auto">
-                Save assignment
+                Save only
               </Button>
             )}
+            {assignMode === "direct" && <DownloadShareMenu
+              busy={generatingJob}
+              disabled={!supplierName || selectedItemIds.size === 0}
+              onPdf={() => generateAndAssignJob("pdf")}
+              onJpg={() => generateAndAssignJob("jpg")}
+              triggerVariant="default"
+              label="Save & send PDF"
+              pdfTooltip="PDF for the creditor: no prices, no customer phone, no customer delivery date"
+              jpgTooltip="JPG pages for WhatsApp: same creditor-safe copy"
+            />}
             {assignMode === "saved" && <DownloadShareMenu
               busy={generatingJob}
               disabled={workers.length === 0 || !selectedWorker}

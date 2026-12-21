@@ -1458,6 +1458,8 @@ const AdminQuotationEditor = () => {
   const openJobDialog = async () => {
     const saved = await ensureSaved();
     if (!saved) return;
+    // Workers and creditors are one list now: assign from the quotation page's creditor screen.
+    if (q?.id) { navigate(`/admin/quotations/${q.id}/preview?assign=1`); return; }
     const { data } = await supabase.from("workers").select("id, name, whatsapp_number, trade").eq("is_active", true).order("name");
     setWorkers((data ?? []) as Worker[]);
     setSelectedWorker("");
@@ -1895,7 +1897,7 @@ const AdminQuotationEditor = () => {
                 jpgTooltip="JPG — high-res images for WhatsApp"
               />
               <Button variant="outline" className="shrink-0" onClick={shareWhatsApp}><MessageCircle className="mr-2 h-4 w-4 text-primary" />WhatsApp</Button>
-              <Button variant="secondary" className="shrink-0" onClick={openJobDialog}><HardHat className="mr-2 h-4 w-4" />Assign job</Button>
+              <Button variant="secondary" className="shrink-0" onClick={openJobDialog}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</Button>
               <AttachedNotesButton quotationId={q.id} />
             </>
           )}
@@ -2819,7 +2821,7 @@ const AdminQuotationEditor = () => {
                     <DropdownMenuItem onSelect={() => shareLink()}><Link2 className="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel>Work</DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={() => openJobDialog()}><HardHat className="mr-2 h-4 w-4" />Assign job</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => openJobDialog()}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</DropdownMenuItem>
                     <DropdownMenuItem onSelect={async () => { const saved = await ensureSaved(); if (saved) { setMeasurementItems(saved); setMeasurementOpen(true); } }}>
                       <Ruler className="mr-2 h-4 w-4" />Assign measurement
                     </DropdownMenuItem>

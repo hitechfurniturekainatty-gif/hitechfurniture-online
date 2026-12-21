@@ -979,27 +979,24 @@ const AdminQuotations = () => {
               </div>
               <div className="space-y-1.5">
                 <Label className="flex items-center gap-1.5">
-                  {isPO(newDocType) ? "Worker / Supplier name *" : "Customer name *"}
+                  {isPO(newDocType) ? "Creditor / Supplier name *" : "Customer name *"}
                   <HelpHint id="quotation.party_name" />
                 </Label>
                 {isPO(newDocType) ? (
                   <AutoSuggestInput<{ phone: string | null; whatsapp_number: string }>
                     value={form.party_name}
                     onChange={(v) => setForm((f) => ({ ...f, party_name: toTitleCase(v) }))}
-                    placeholder="Type to search saved workers / suppliers, or enter new"
+                    placeholder="Type to search creditors, or enter new"
                     minChars={1}
                     fetchSuggestions={async (q) => {
-                      const { data } = await supabase
-                        .from("workers")
-                        .select("name, trade, phone, whatsapp_number")
-                        .ilike("name", `%${q}%`)
-                        .eq("is_active", true)
-                        .order("name")
-                        .limit(8);
-                      return (data ?? []).map((w) => ({
-                        label: w.name,
-                        sub: [w.trade, w.phone || w.whatsapp_number].filter(Boolean).join(" · "),
-                        data: { phone: w.phone, whatsapp_number: w.whatsapp_number },
+                      // Workers and creditors are one list: suggest from the creditor list.
+                      const { loadWorkCreditors } = await import("@/lib/workCreditors");
+                      const needle = q.trim().toLowerCase();
+                      const list = (await loadWorkCreditors().catch(() => [])).filter((c) => c.vendor_name.toLowerCase().includes(needle)).slice(0, 8);
+                      return list.map((c) => ({
+                        label: c.vendor_name,
+                        sub: c.work_phone ?? "",
+                        data: { phone: c.work_phone, whatsapp_number: c.work_phone ?? "" },
                       })) as Suggestion<{ phone: string | null; whatsapp_number: string }>[];
                     }}
                     onPick={(s) =>
