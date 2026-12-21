@@ -157,7 +157,8 @@ const App = () => (
             <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
             <Route path="/admin" element={<AdminOverview />} />
             <Route path="/admin/diary" element={<AdminDiary />} />
-            <Route path="/admin/my-work" element={<AdminMyWork />} />
+            <Route path="/admin/my-work" element={<Navigate to="/admin/diary" replace />} />
+            <Route path="/admin/my-work/old" element={<AdminMyWork />} />
             <Route path="/admin/leads" element={<AdminLeads />} />
             <Route path="/admin/customer" element={<AdminCustomer />} />
             <Route path="/admin/sales-board" element={<AdminSalesBoard />} />

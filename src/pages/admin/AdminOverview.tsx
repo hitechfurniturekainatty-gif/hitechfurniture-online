@@ -150,7 +150,7 @@ const AdminOverview = () => {
     };
   }, [data]);
 
-  if (!authLoading && user && isMeasurementStaff && !isOfficeStaff && !isDelivery) return <Navigate to="/admin/my-work" replace />;
+  if (!authLoading && user && isMeasurementStaff && !isOfficeStaff && !isDelivery) return <Navigate to="/admin/diary" replace />;
 
   const loading = !data;
   const growth = data && data.ordersLastMonthValue > 0 ? Math.round(((data.ordersMonthValue - data.ordersLastMonthValue) / data.ordersLastMonthValue) * 100) : null;

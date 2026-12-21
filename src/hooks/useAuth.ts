@@ -83,7 +83,7 @@ export function useAuth() {
       : isOfficeStaff ? "/admin"
         : isWorker && !isOfficeStaff && !isAdmin ? "/worker"
           : isWarehouse ? "/admin/warehouse"
-            : isMeasurementStaff ? "/admin/my-work"
+            : isMeasurementStaff ? "/admin/diary"
               : isDelivery ? "/admin/my-trips"
                 : "/admin";
 

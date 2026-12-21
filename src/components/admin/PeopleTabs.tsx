@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Users, HardHat } from "lucide-react";
+import { Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,7 +27,7 @@ export const PeopleTabs = () => {
   return (
     <div className="mb-4 inline-flex w-full rounded-lg bg-muted p-1 sm:w-auto">
       {tab("/admin/staff", "Office Staff", Users)}
-      {tab("/admin/workers", "Production Unit", HardHat)}
+      {/* "Production Unit" (old workers list) hidden 21 Dec 2026: creditors replace it. Page and data are kept at /admin/workers. */}
     </div>
   );
 };
