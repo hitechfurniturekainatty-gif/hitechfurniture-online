@@ -3,7 +3,7 @@ export type DiaryNote = {
   title: string; body: string; due_date: string | null; reminder_at: string | null;
   priority: 'normal' | 'important'; pinned: boolean; status: 'pending' | 'completed';
   read_at: string | null; completed_at: string | null; created_at: string; updated_at: string;
-  deleted_at: string | null; revision: number;
+  deleted_at: string | null; revision: number; category?: 'task' | 'meeting' | 'payment' | 'call' | 'other';
 };
 export type DiaryTask = {
   id: string; source: string; title: string; body: string | null;
