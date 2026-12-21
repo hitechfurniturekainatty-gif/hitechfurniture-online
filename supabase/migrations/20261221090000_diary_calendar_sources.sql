@@ -39,9 +39,10 @@ UNION ALL
     AND (r.salesman_user_id = auth.uid() OR public.has_role(auth.uid(), 'admin'::public.app_role))
 UNION ALL
  -- Creditor call dates for items still to arrive (office staff).
- SELECT o.id, 'creditor'::text, 'Creditor call · '::text || COALESCE(o.supplier_name, 'Creditor'::text) || ' · ' || COALESCE(q.quotation_id, 'Shop stock'),
-        concat_ws(E'\n', o.item_text, o.followup_note), COALESCE(o.next_followup_on, o.expected_on), false, '/admin/incoming'::text
-   FROM public.supplier_orders o LEFT JOIN public.quotations q ON q.id = o.quotation_id
+ SELECT o.id, 'creditor'::text, 'Creditor call · '::text || COALESCE(o.supplier_name, 'Creditor'::text) || ' · ' || COALESCE(split_part(q.quotation_id, ' / ', 1), 'Shop stock'),
+        concat_ws(E'\n', COALESCE(qi.description, o.item_text) || ' × ' || trim_scale(o.qty), 'Due at shop ' || to_char(o.expected_on, 'DD Mon'), o.followup_note),
+        COALESCE(o.next_followup_on, o.expected_on), false, '/admin/incoming'::text
+   FROM public.supplier_orders o LEFT JOIN public.quotations q ON q.id = o.quotation_id LEFT JOIN public.quotation_items qi ON qi.id = o.quotation_item_id
   WHERE o.status = 'ordered' AND COALESCE(o.next_followup_on, o.expected_on) IS NOT NULL
     AND (public.has_role(auth.uid(), 'admin'::public.app_role) OR public.has_role(auth.uid(), 'staff'::public.app_role))
 UNION ALL

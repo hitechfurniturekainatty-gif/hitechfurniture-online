@@ -72,7 +72,7 @@ export function CustomOrderCreditorPicker({ name, onSelect }: Props) {
         <datalist id="job-supplier-options">
           {options.map(option => <option key={option.id} value={option.vendor_name} />)}
         </datalist>
-        <p className="text-xs text-muted-foreground">Select an existing creditor or add a new one here. No Worker account is needed.</p>
+        <p className="text-xs text-muted-foreground">Select an existing creditor or add a new one here..</p>
       </div>
       {adding && (
         <div className="space-y-2 rounded-md border p-3" role="group" aria-label="New creditor">

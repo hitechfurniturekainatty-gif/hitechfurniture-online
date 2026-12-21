@@ -1271,7 +1271,7 @@ const AdminQuotationPreview = () => {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Notes for worker</Label>
+              <Label>Notes for the creditor (no prices or customer phone)</Label>
               <Textarea
                 rows={4}
                 value={jobNotes}
