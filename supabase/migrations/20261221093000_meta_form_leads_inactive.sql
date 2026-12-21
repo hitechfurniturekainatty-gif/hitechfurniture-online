@@ -24,7 +24,7 @@ begin
     k := lower(coalesce(r->>'name','')); v := coalesce(r->'values'->>0, '');
     f := f || jsonb_build_object(k, v);
     if k not in ('full_name','first_name','last_name','phone_number','phone','city','street_address','email') and v <> '' then
-      extra := extra || E'\n' || replace(initcap(replace(k,'_',' ')), '?', '') || ': ' || v;
+      extra := extra || E'\n' || replace(initcap(replace(k,'_',' ')), '?', '') || ': ' || replace(v, '_', ' ');
     end if;
   end loop;
   nm := coalesce(nullif(f->>'full_name',''), nullif(trim(coalesce(f->>'first_name','') || ' ' || coalesce(f->>'last_name','')), ''), 'Ad lead');
