@@ -1076,7 +1076,7 @@ const AdminQuotationPreview = () => {
               title="Give custom / to-make items to a creditor"
             >
               {generatingJob ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardHat className="mr-2 h-4 w-4" />}
-              Assign Job · Creditor
+              Assign to Creditor
             </Button>
           )}
           {canShare && (

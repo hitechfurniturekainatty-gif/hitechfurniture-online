@@ -39,7 +39,7 @@ export type DownloadShareMenuProps = {
   disabled?: boolean;
 };
 
-type LegacyAction = "Assign Job" | "Direct Share" | "Share via WhatsApp" | "Notes" | "Done";
+type LegacyAction = "Assign to Creditor" | "Share via WhatsApp" | "Notes" | "Done";
 
 export function DownloadShareMenu({
   onPdf,
@@ -79,7 +79,7 @@ export function DownloadShareMenu({
     if (!parent) return;
 
     const hidden: HTMLElement[] = [];
-    const labels: LegacyAction[] = ["Assign Job", "Direct Share", "Share via WhatsApp", "Notes", "Done"];
+    const labels: LegacyAction[] = ["Share via WhatsApp", "Notes", "Done"];
 
     for (const child of Array.from(parent.children)) {
       if (child === rootRef.current) continue;
@@ -227,14 +227,9 @@ export function DownloadShareMenu({
               <p className="text-xs text-muted-foreground">Job work, internal notes, and closing actions.</p>
             </div>
 
-            <button type="button" className={optionClass} onClick={() => invokeLegacy("Assign Job")} disabled={!findLegacyButton("Assign Job") || !!findLegacyButton("Assign Job")?.disabled}>
+            <button type="button" className={optionClass} onClick={() => invokeLegacy("Assign to Creditor")} disabled={!findLegacyButton("Assign to Creditor") || !!findLegacyButton("Assign to Creditor")?.disabled}>
               <span className={iconBox}><HardHat className="h-5 w-5" /></span>
-              <span><span className="block text-sm font-medium">Assign Job</span><span className="block text-xs text-muted-foreground">Select items and assign them to a saved worker.</span></span>
-            </button>
-
-            <button type="button" className={optionClass} onClick={() => invokeLegacy("Direct Share")} disabled={!findLegacyButton("Direct Share") || !!findLegacyButton("Direct Share")?.disabled}>
-              <span className={iconBox}><Share2 className="h-5 w-5" /></span>
-              <span><span className="block text-sm font-medium">Direct Worker Share</span><span className="block text-xs text-muted-foreground">Send worker-safe files to any contact or WhatsApp group.</span></span>
+              <span><span className="block text-sm font-medium">Assign Job · Creditor</span><span className="block text-xs text-muted-foreground">Tick the items for one creditor and give them in one go.</span></span>
             </button>
 
             <button type="button" className={optionClass} onClick={() => invokeLegacy("Notes")} disabled={!findLegacyButton("Notes") || !!findLegacyButton("Notes")?.disabled}>
