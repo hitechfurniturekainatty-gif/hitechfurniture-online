@@ -35,24 +35,39 @@ export function imageSrcSet(url: string | null | undefined, widths: number[], qu
 }
 
 /** Props for a product <img>: right-sized src + srcset + sizes, falling back to the original on error. */
+/**
+ * Output Books' small copy (uploads/.../images/x.jpg, 105 px) -> its full-size original
+ * (uploads/.../images/original/x.jpg). Safety net (23 Dec 2026): even if a small copy ever
+ * reaches the database again, the website asks for the original first.
+ */
+export function outputBooksOriginal(url: string): string {
+  if (!isOutputBooks(url) || url.includes("/original/")) return url;
+  const m = url.match(/^(https:\/\/books\.hitechfurniture\.online\/uploads\/\d+\/(?:images|catimg)\/)([^/?#]+)$/);
+  return m ? `${m[1]}original/${m[2]}` : url;
+}
+
 export function productImgProps(
-  url: string | null | undefined,
+  rawUrl: string | null | undefined,
   opts: { widths: number[]; sizes: string; fallbackWidth?: number; quality?: number },
 ) {
-  if (!url) return {};
+  if (!rawUrl) return {};
+  const url = outputBooksOriginal(rawUrl);
   const { widths, sizes, quality = 82 } = opts;
   const fallbackWidth = opts.fallbackWidth ?? widths[Math.min(1, widths.length - 1)];
   const srcSet = imageSrcSet(url, widths, quality);
+  // Fallback order if a photo fails: resized original -> original file -> the URL as saved.
+  const chain = [url, rawUrl].filter((u, i, a) => a.indexOf(u) === i);
   return {
     src: sizedImage(url, fallbackWidth, quality),
     srcSet,
     sizes: srcSet ? sizes : undefined,
     onError: (e: React.SyntheticEvent<HTMLImageElement>) => {
       const img = e.currentTarget;
-      if (img.dataset.fallback === "1") return;
-      img.dataset.fallback = "1";
+      const step = Number(img.dataset.fallback || "0");
+      if (step >= chain.length) return;
+      img.dataset.fallback = String(step + 1);
       img.removeAttribute("srcset");
-      img.src = url;
+      img.src = chain[step];
     },
   };
 }
