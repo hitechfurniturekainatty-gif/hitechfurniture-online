@@ -11,6 +11,7 @@ import { SectionSlideshow } from "@/components/SectionSlideshow";
 import { OffersStrip } from "@/components/OffersStrip";
 import { LuxuryScrollHero, TrustStrip, ShopByRoom, InteriorIntro } from "@/components/LuxuryScrollHero";
 import { useHomeLayout } from "@/hooks/useHomeLayout";
+import { onLiveRefresh } from "@/lib/liveRefresh";
 import { blockText, type BlockId } from "@/lib/homeLayout";
 import { SectionStyleWrap } from "@/components/SectionStyleWrap";
 import { openEnquiryForm } from "@/lib/enquiryForm";
@@ -77,7 +78,12 @@ const Index = () => {
       }catch{ /* optional featured section */ }
     })();
     const reloadHome = () => { void fetchHomepageData().then(hp=>{
-      if(!cancelled){setSections(hp.sections);setSettings(hp.settings);setSlides(hp.slides);}
+      if(cancelled) return;
+      // Only update what really changed, so the quiet re-reads never make the page jump.
+      const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+      setSections(p => same(p, hp.sections) ? p : hp.sections);
+      setSettings(p => same(p, hp.settings) ? p : hp.settings);
+      setSlides(p => same(p, hp.slides) ? p : hp.slides);
     }).catch(()=>{ /* default hero remains available */ }); };
     reloadHome();
 
@@ -100,9 +106,12 @@ const Index = () => {
       import("./Catalog.tsx"); import("./ProductDetail.tsx");
     };
     if (idle) idle(setup, { timeout: 4000 }); else setTimeout(setup, 2500);
+    // Visitors don't get realtime events, so re-read the home page text quietly too.
+    const stopPolling = onLiveRefresh(reloadHome);
 
     return () => {
       cancelled = true;
+      stopPolling();
       if (channel) supabase.removeChannel(channel);
     };
   }, []);

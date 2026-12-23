@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useHomepageSettings } from "@/hooks/useHomepageSettings";
+import { onLiveRefresh } from "@/lib/liveRefresh";
 import { SOCIAL_SECTION_KEY, buildSocialLinks, parseSocialConfig } from "@/lib/socialLinks";
 
 let cache: Promise<string | null> | null = null;
@@ -28,7 +29,8 @@ export function useSocialLinks() {
       .on("postgres_changes", { event: "*", schema: "public", table: "homepage_sections", filter: `section_key=eq.${SOCIAL_SECTION_KEY}` },
         () => { void loadSocialBody(true).then(b => { if (alive) setBody(b); }); })
       .subscribe();
-    return () => { alive = false; void supabase.removeChannel(ch); };
+    const stop = onLiveRefresh(() => { void loadSocialBody(true).then(b => { if (alive) setBody(b); }); });
+    return () => { alive = false; stop(); void supabase.removeChannel(ch); };
   }, []);
   return useMemo(() => {
     const config = parseSocialConfig(body ?? null, settings);

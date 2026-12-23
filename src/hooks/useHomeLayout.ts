@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { onLiveRefresh } from "@/lib/liveRefresh";
 import { HOME_LAYOUT_KEY, emptyHomeLayout, parseHomeLayout, type HomeLayout } from "@/lib/homeLayout";
 
 let cache: Promise<string | null> | null = null;
@@ -26,7 +27,8 @@ export function useHomeLayout(): HomeLayout {
       .on("postgres_changes", { event: "*", schema: "public", table: "homepage_sections", filter: `section_key=eq.${HOME_LAYOUT_KEY}` },
         () => { void loadHomeLayoutBody(true).then(b => { if (alive) setLayout(parseHomeLayout(b)); }); })
       .subscribe();
-    return () => { alive = false; void supabase.removeChannel(ch); };
+    const stop = onLiveRefresh(() => { void loadHomeLayoutBody(true).then(b => { if (alive) setLayout(l => (JSON.stringify(l) === JSON.stringify(parseHomeLayout(b)) ? l : parseHomeLayout(b))); }); });
+    return () => { alive = false; stop(); void supabase.removeChannel(ch); };
   }, []);
   return layout;
 }
