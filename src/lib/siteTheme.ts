@@ -1,5 +1,6 @@
 // Admin-editable public website theme (stored in homepage_settings.theme jsonb).
 import { supabase } from "@/integrations/supabase/client";
+import { onLiveRefresh } from "@/lib/liveRefresh";
 
 export type SiteTheme = {
   background?: string; // hex
@@ -101,6 +102,11 @@ export async function loadAndApplySiteTheme() {
 
 /** Keep other open tabs of the website in sync when an admin saves a theme. */
 export function listenForThemeChanges() {
+  // Visitors on other devices: re-read the saved colours every 20 s while the
+  // tab is visible (not on admin pages, where the Theme tab shows its own preview).
+  onLiveRefresh(() => {
+    if (!window.location.pathname.startsWith("/admin")) void loadAndApplySiteTheme();
+  });
   try {
     window.addEventListener("storage", (e) => {
       if (e.key === CACHE_KEY && e.newValue) {

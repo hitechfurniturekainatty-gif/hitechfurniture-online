@@ -30,4 +30,10 @@ describe("big photo text on the website", () => {
     render(<LuxuryScrollHero layout={l} slides={[slide()]} settings={settings} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("From the layout");
   });
+  it("adds the Main Images photos after the Hero Slider photos", () => {
+    const settings = { hero_arch_image_url: "https://x/main1.webp", show_hero_window: true } as unknown as HomepageSettings;
+    const { container } = render(<LuxuryScrollHero layout={emptyHomeLayout()} slides={[slide()]} settings={settings} />);
+    // two scenes → two progress dots
+    expect(container.querySelectorAll("span.h-1\\.5.rounded-full").length).toBe(2);
+  });
 });

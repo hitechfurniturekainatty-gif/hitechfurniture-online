@@ -36,13 +36,18 @@ export default function ThemeEditor({ settingsId }: { settingsId: string }) {
   const [theme, setTheme] = useState<SiteTheme>({});
   const [saving, setSaving] = useState(false);
   const saved = useRef<SiteTheme>({});
+  /** The theme as it was when this tab opened — "Undo" goes back to it. */
+  const opened = useRef<SiteTheme>({});
+  const [loaded, setLoaded] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     supabase.from("homepage_settings").select("theme").limit(1).maybeSingle().then(({ data }) => {
       const t = ((data as { theme?: SiteTheme } | null)?.theme ?? {}) as SiteTheme;
       saved.current = t;
+      opened.current = t;
       setTheme(t);
+      setLoaded(true);
     });
     // leaving the tab without saving → put the live site theme back
     return () => applySiteTheme(saved.current);
@@ -57,7 +62,7 @@ export default function ThemeEditor({ settingsId }: { settingsId: string }) {
   const val = <K extends keyof SiteTheme>(k: K) => (theme[k] ?? DEFAULT_THEME[k]) as NonNullable<SiteTheme[K]>;
   const set = (patch: SiteTheme) => setTheme((t) => ({ ...t, ...patch }));
 
-  const save = async (next = theme) => {
+  const save = async (next = theme, quiet = false) => {
     if (!settingsId) {
       toast({ title: "Save Contact settings once first", variant: "destructive" });
       return;
@@ -71,10 +76,18 @@ export default function ThemeEditor({ settingsId }: { settingsId: string }) {
       saved.current = next;
       cacheTheme(next);
       applySiteTheme(next);
-      setDirty(false);
-      toast({ title: "Theme saved — live on website now" });
+      setDirty(JSON.stringify(theme) !== JSON.stringify(next));
+      if (!quiet) toast({ title: "Theme saved — live on website now" });
     }
   };
+
+  // Auto-save like every other tab: ~1 second after the last colour change.
+  useEffect(() => {
+    if (!loaded || !dirty || saving || !settingsId) return;
+    const t = window.setTimeout(() => void save(theme, true), 1000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme, dirty, saving, loaded, settingsId]);
 
   // Reset ALL: theme + every home section (text, photos, colours, order, hidden) → original.
   // A backup is kept first so "Undo reset all" can bring the edits back.
@@ -202,13 +215,13 @@ export default function ThemeEditor({ settingsId }: { settingsId: string }) {
       </Card>
 
       <div className="sticky bottom-0 z-20 -mx-2 flex flex-wrap items-center gap-2 border-t bg-background/95 p-3 backdrop-blur">
-        <span className="mr-auto text-sm text-muted-foreground">{dirty ? "● Unsaved changes" : "All changes saved"}</span>
+        <span className="mr-auto text-sm text-muted-foreground">{saving ? "Saving…" : dirty ? "Saving soon…" : "✓ Saved & live — changes save by themselves"}</span>
         <Button variant="outline" size="sm" onClick={() => window.open("/", "_blank")}>View website</Button>
-        <Button variant="outline" size="sm" onClick={() => setTheme(saved.current)} disabled={!dirty || saving}>Undo</Button>
+        <Button variant="outline" size="sm" onClick={() => setTheme(opened.current)} disabled={saving || JSON.stringify(theme) === JSON.stringify(opened.current)}>Undo my changes</Button>
         <Button variant="outline" size="sm" onClick={() => { setTheme({}); save({}); }} disabled={saving}>Reset colours to original</Button>
         <Button variant="destructive" size="sm" onClick={resetAll} disabled={saving}>Reset ALL to original</Button>
         {hasBackup && <Button variant="outline" size="sm" onClick={undoResetAll} disabled={saving}>Undo reset all</Button>}
-        <Button onClick={() => save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save theme"}</Button>
+        <Button onClick={() => save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save now"}</Button>
       </div>
     </div>
   );

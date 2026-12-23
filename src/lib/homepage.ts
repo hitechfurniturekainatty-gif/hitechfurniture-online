@@ -78,7 +78,6 @@ export const STYLE_PRESETS: Array<{ value: HomepageSection["style_preset"]; labe
 ];
 
 export const SECTION_PRESETS: Array<{ key: string; label: string }> = [
-  { key: "hero_intro", label: "Hero — intro copy" },
   { key: "live_catalog", label: "Live Catalog" },
   { key: "made_to_order", label: "Made to Order" },
   { key: "about_us", label: "About Us" },

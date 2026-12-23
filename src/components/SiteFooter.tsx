@@ -102,6 +102,7 @@ export const SiteFooter = () => {
           <div className="space-y-3 text-sm text-muted-foreground">
             {phone1 && <a href={`tel:${phone1.replace(/\s+/g, "")}`} className="flex items-center gap-2 transition hover:text-primary"><Phone className="h-4 w-4 text-primary" />{phone1}</a>}
             {phone2 && <a href={`tel:${phone2.replace(/\s+/g, "")}`} className="flex items-center gap-2 transition hover:text-primary"><Phone className="h-4 w-4 text-primary" />{phone2}</a>}
+            {s?.managing_partner?.trim() && <p className="text-xs text-muted-foreground">Managing partner: <span className="font-semibold text-foreground/80">{s.managing_partner.trim()}</span></p>}
             {email && <a href={`mailto:${email}`} className="flex items-start gap-2 break-all transition hover:text-primary"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{email}</a>}
             <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener" className="inline-flex items-center gap-2 font-semibold text-primary hover:underline"><MessageCircle className="h-4 w-4" />Chat on WhatsApp</a>
           </div>

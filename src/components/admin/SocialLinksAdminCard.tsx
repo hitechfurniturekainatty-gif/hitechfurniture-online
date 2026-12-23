@@ -59,6 +59,13 @@ export function SocialLinksAdminCard({ settings, onSettingsSynced }: {
   }, [settingsReady]);
 
   const dirty = JSON.stringify({ items, show_on_home: showOnHome }) !== savedJson;
+  // Auto-save ~1 second after the last change, like the other Home Page tabs.
+  useEffect(() => {
+    if (loading || !dirty || saving) return;
+    const t = window.setTimeout(() => void save(true), 1000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, showOnHome, loading, dirty, saving]);
   const links = useMemo(() => buildSocialLinks({ v: 2, items, show_on_home: showOnHome }, settings?.whatsapp_default_message || undefined), [items, showOnHome, settings?.whatsapp_default_message]);
   const targets = useMemo(() => [
     { id: "connect", label: "All links page (recommended)", url: CONNECT_PAGE_URL },
@@ -84,16 +91,21 @@ export function SocialLinksAdminCard({ settings, onSettingsSynced }: {
     if (addType === "custom") setIconFor(it.id);
   };
 
-  const save = async () => {
+  const [waitingFor, setWaitingFor] = useState("");
+  const save = async (quiet = false) => {
     const bad = items.find(it => it.visible && !resolveItemUrl(it));
     if (bad) {
+      // While typing, a half-written link just waits; nothing is saved until it is complete.
+      if (quiet) { setWaitingFor(`Finish the ${bad.label || typeInfo(bad.type).label} link (or switch it off) and it saves by itself.`); return; }
       toast({ title: `Check the ${bad.label || typeInfo(bad.type).label} link`, description: "Paste a full link (https://…), or switch it off.", variant: "destructive" });
       return;
     }
     if (items.some(it => it.type === "custom" && !it.label.trim())) {
+      if (quiet) { setWaitingFor("Give the new link a name and it saves by itself."); return; }
       toast({ title: "Give the new link a name", description: "e.g. Threads, Pinterest…", variant: "destructive" });
       return;
     }
+    setWaitingFor("");
     setSaving(true);
     try {
       const clean = items.map(it => ({ ...it, label: it.label.trim() || typeInfo(it.type).label, url: it.url.trim() }));
@@ -101,9 +113,10 @@ export function SocialLinksAdminCard({ settings, onSettingsSynced }: {
       const { data: cur, error: readErr } = await db.from("homepage_sections").select("id").eq("section_key", SOCIAL_SECTION_KEY).maybeSingle();
       if (readErr) throw readErr;
       const res = cur?.id
-        ? await db.from("homepage_sections").update({ body }).eq("id", cur.id)
-        : await db.from("homepage_sections").insert({ section_key: SOCIAL_SECTION_KEY, body, is_visible: false, display_order: 9998, title: "Social links (system — do not edit)" });
+        ? await db.from("homepage_sections").update({ body }).eq("id", cur.id).select("id")
+        : await db.from("homepage_sections").insert({ section_key: SOCIAL_SECTION_KEY, body, is_visible: false, display_order: 9998, title: "Social links (system — do not edit)" }).select("id");
       if (res.error) throw res.error;
+      if (!res.data?.length) throw new Error("Not saved — please log in again as admin.");
 
       // Mirror Instagram / Facebook into the settings row — the footer reads them from there.
       const firstUrl = (t: SocialType) => { const it = clean.find(x => x.type === t && x.visible); return it ? resolveItemUrl(it) || null : null; };
@@ -116,7 +129,7 @@ export function SocialLinksAdminCard({ settings, onSettingsSynced }: {
       await loadSocialBody(true);
       setItems(clean);
       setSavedJson(JSON.stringify({ items: clean, show_on_home: showOnHome }));
-      toast({ title: "Social links saved", description: "Home page, links page and QR now use this list." });
+      if (!quiet) toast({ title: "Social links saved", description: "Home page, links page and QR now use this list." });
     } catch (e) {
       toast({ title: "Save failed", description: e instanceof Error ? e.message : (e as { message?: string })?.message, variant: "destructive" });
     } finally {
@@ -206,13 +219,16 @@ export function SocialLinksAdminCard({ settings, onSettingsSynced }: {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
           <div>
             <p className="text-sm font-semibold">Show on the home page</p>
-            <p className="text-xs text-muted-foreground">"Follow us &amp; rate us" section with icons and QR, below the Google review section.</p>
+            <p className="text-xs text-muted-foreground">"Follow us &amp; rate us" section with icons and QR — it sits where Page Layout puts it.</p>
           </div>
           <Switch checked={showOnHome} onCheckedChange={setShowOnHome} aria-label="Show social section on home page" />
         </div>
 
-        <div className="flex justify-end">
-          <Button onClick={() => void save()} disabled={saving || !dirty}>{saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save social links</Button>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span className={`mr-auto text-xs font-medium ${waitingFor ? "text-amber-600" : saving || dirty ? "text-amber-600" : "text-emerald-600"}`}>
+            {waitingFor || (saving ? "Saving…" : dirty ? "Saving soon…" : "✓ Saved & live — changes save by themselves")}
+          </span>
+          <Button onClick={() => void save()} disabled={saving || !dirty}>{saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save now</Button>
         </div>
 
         <div className="grid gap-4 rounded-xl border bg-muted/30 p-4 sm:grid-cols-[200px_1fr]">

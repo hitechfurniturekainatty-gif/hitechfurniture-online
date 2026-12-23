@@ -72,7 +72,10 @@ const AdminHomePage = () => {
     ]);
     const nextSlides = (slidesRes.data ?? []) as HeroSlide[];
     // The public-catalog visibility rules live in a hidden system row — keep it out of the editor.
-    const nextSections = ((sectionsRes.data ?? []) as HomepageSection[]).filter((x) => !x.section_key.startsWith("__"));
+    // "hero_intro" is the old top-banner text: the big photo's text now lives in
+    // Page Layout → Big photo section, so that row stays saved in the database
+    // (nothing deleted) but is kept out of this list, where it changed nothing.
+    const nextSections = ((sectionsRes.data ?? []) as HomepageSection[]).filter((x) => !x.section_key.startsWith("__") && x.section_key !== "hero_intro");
     if (settingsRes.data) {
       setSettings(settingsRes.data as HomepageSettings);
       savedSettingsRef.current = settingsRes.data as HomepageSettings;
@@ -400,7 +403,7 @@ const AdminHomePage = () => {
               </p>
               {sortedSlides.length === 0 && (
                 <p className="rounded-md border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-                  No slides yet. Add your first banner — it will auto-advance every 5 seconds on the home page.
+                  No slides yet. Add your first banner — it shows in the big photo section at the top, and changes as visitors scroll.
                 </p>
               )}
               {sortedSlides.map((s, i) => (
@@ -492,9 +495,9 @@ const AdminHomePage = () => {
                 larger, landscape.
               </p>
               {slides.some((x) => x.is_visible && x.image_url) && (
-                <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="flex items-start gap-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-xs text-sky-900">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>ഇപ്പോൾ <b>Hero Slider</b>-ൽ ഫോട്ടോകൾ ഉള്ളതുകൊണ്ട് വെബ്സൈറ്റിൽ അതാണ് കാണിക്കുന്നത്. ഇവിടത്തെ 3 ഫോട്ടോകൾ കാണിക്കുക Hero Slider-ൽ കാണിക്കുന്ന (Visible) slide ഒന്നും ഇല്ലാത്തപ്പോൾ മാത്രം.</span>
+                  <span>ഇവിടെ ഇടുന്ന ഫോട്ടോകൾ മുകളിലെ വലിയ ഫോട്ടോ ഭാഗത്ത് <b>Hero Slider ഫോട്ടോകൾക്ക് ശേഷം</b> വരും. Hero Slider-ൽ ഫോട്ടോ ഇല്ലെങ്കിൽ ഇവ ആദ്യം വരും.</span>
                 </p>
               )}
               {([
@@ -615,11 +618,9 @@ const AdminHomePage = () => {
                     <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
                       {s.section_key}
                     </span>
-                    {(s.section_key === "hero_intro" || s.section_key === "brand_story") && (
+                    {s.section_key === "brand_story" && (
                       <span className="basis-full rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:order-last">
-                        {s.section_key === "hero_intro"
-                          ? "ഈ box പഴയ മുകളിലെ banner-ന്റേതാണ്, ഇത് വെബ്സൈറ്റിൽ കാണിക്കില്ല. മുകളിലെ വലിയ ഫോട്ടോയിലെ എഴുത്ത് മാറ്റാൻ Page Layout → Big photo section (top) തുറക്കുക."
-                          : "ഈ എഴുത്ത് Page Layout → Our story-യിൽ ഒന്നും എഴുതാത്തപ്പോൾ മാത്രം അവിടെ കാണിക്കും."}
+                        ഈ എഴുത്ത് "Our story" ഭാഗത്ത് കാണിക്കും — Page Layout → Our story-യിൽ ആ box ഒഴിഞ്ഞതാണെങ്കിൽ മാത്രം.
                       </span>
                     )}
                     <div className="flex items-center gap-2">
@@ -777,7 +778,7 @@ const AdminHomePage = () => {
                   <Input value={settings.contact_email ?? ""} onChange={(e) => setSettings({ ...settings, contact_email: e.target.value })} />
                 </div>
                 <div>
-                  <Label className="text-xs">Managing partner <span className="font-normal text-muted-foreground">(for records — not shown on the website)</span></Label>
+                  <Label className="text-xs">Managing partner <span className="font-normal text-muted-foreground">(shown in the website footer under Contact)</span></Label>
                   <Input value={settings.managing_partner ?? ""} onChange={(e) => setSettings({ ...settings, managing_partner: e.target.value })} />
                 </div>
               </div>

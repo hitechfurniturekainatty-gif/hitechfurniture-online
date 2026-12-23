@@ -74,12 +74,17 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
   const L = layout ?? emptyHomeLayout();
   const h = heroText(L);
   const rt = blockText(L, "rooms");
-  // Photos come from admin: Hero Slider slides first; otherwise built-in scenes
-  // with the "Main Images" uploads replacing the first three.
+  // Photos come from admin: Hero Slider slides first, then any "Main Images"
+  // uploads after them. With no visible slides, the built-in photos show with
+  // the Main Images uploads replacing the first three.
   const SCENES = useMemo<Scene[]>(() => {
     const live = (slides ?? []).filter((s) => s.is_visible && s.image_url);
+    const over = [settings?.hero_arch_image_url, settings?.hero_glass_door_image_url, settings?.hero_interior_image_url];
     if (live.length) {
-      return live.map((s, i) => ({
+      const extra: Scene[] = over
+        .map((url, i) => (url ? { id: `main-image-${i + 1}`, label: "", imageUrl: url, mobileUrl: url, alt: "Hitech Furniture and Interiors" } : null))
+        .filter((x): x is Scene => !!x);
+      return [...live.map((s, i) => ({
         id: s.id,
         label: s.headline || DEFAULT_SCENES[i % DEFAULT_SCENES.length].label,
         imageUrl: s.image_url,
@@ -89,9 +94,8 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
         subtitle: s.subheadline,
         ctaLabel: s.cta_label,
         ctaLink: s.cta_link,
-      }));
+      })), ...extra];
     }
-    const over = [settings?.hero_arch_image_url, settings?.hero_glass_door_image_url, settings?.hero_interior_image_url];
     return DEFAULT_SCENES.map((sc, i) => (over[i] ? { ...sc, imageUrl: over[i]!, mobileUrl: over[i]! } : sc));
   }, [slides, settings]);
   const fromSlides = !!(slides ?? []).some((s) => s.is_visible && s.image_url);

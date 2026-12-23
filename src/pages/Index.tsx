@@ -368,10 +368,13 @@ const Index = () => {
         }}
       />
       <SiteHeader />
+      {/* <main> lets the Theme tab's heading / text alignment and border width reach the home page too. */}
+      <main>
       <SectionStyleWrap style={layout.styles?.hero}><LuxuryScrollHero layout={layout} slides={slides} settings={settings} /></SectionStyleWrap>
       <OffersStrip where="home" className="py-4" />
 
       {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => <SectionStyleWrap key={id} style={layout.styles?.[id]}>{renderBlock(id)}</SectionStyleWrap>)}
+      </main>
 
       <Suspense fallback={null}>
         <SiteFooter />
@@ -519,6 +522,10 @@ const DynamicSection = ({ section }: { section: HomepageSection }) => {
     )
   ) : null;
 
+  // Cover photo and gallery both show: the cover goes first in the slideshow.
+  const galleryUrls = Array.from(new Set([section.image_url?.trim() || "", ...(section.image_urls ?? "").split(/\r?\n/).map((s) => s.trim())].filter(Boolean)));
+  const hasGallery = galleryUrls.length > 1;
+
   if (section.style_preset === "bold") {
     return (
       <section className={cn("hero-bg relative overflow-hidden rounded-3xl px-6 py-14 text-primary-foreground md:px-16 md:py-20", align)}>
@@ -526,21 +533,17 @@ const DynamicSection = ({ section }: { section: HomepageSection }) => {
         {section.title && <h2 className="mx-auto max-w-2xl font-display text-3xl md:text-5xl">{section.title}</h2>}
         {section.body && <p className="mx-auto mt-4 max-w-xl whitespace-pre-line text-primary-foreground/80">{section.body}</p>}
         {cta && <div className={cn(section.text_align === "center" ? "flex justify-center" : "")}>{cta}</div>}
-        {section.image_url && (
-          <img src={section.image_url} alt={section.title ?? ""} loading="lazy" decoding="async"
+        {hasGallery ? (
+          <div className="mx-auto mt-8 max-w-3xl"><SectionSlideshow images={galleryUrls} alt={section.title ?? ""} /></div>
+        ) : galleryUrls[0] ? (
+          <img src={galleryUrls[0]} alt={section.title ?? ""} loading="lazy" decoding="async"
             className="mx-auto mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl object-cover shadow-product" />
-        )}
+        ) : null}
       </section>
     );
   }
 
-  const galleryUrls = (section.image_urls ?? "")
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const hasGallery = galleryUrls.length > 0;
-
-  if (hasGallery || section.image_url) {
+  if (galleryUrls.length) {
     return (
       <section className="grid items-center gap-10 md:grid-cols-2">
         <div className={align}>
@@ -554,7 +557,7 @@ const DynamicSection = ({ section }: { section: HomepageSection }) => {
         ) : (
           <div className="overflow-hidden rounded-3xl shadow-product">
             <img
-              src={section.image_url!}
+              src={galleryUrls[0]}
               alt={section.title ?? ""}
               loading="lazy"
               decoding="async"
