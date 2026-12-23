@@ -21,6 +21,11 @@ on:
   schedule:
     - cron: "30 20 * * *" # 02:00 India time
   workflow_dispatch:
+    inputs:
+      test_second_try:
+        description: "Test only: skip the first try so the second try runs"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,6 +71,7 @@ jobs:
           USER: ${{ secrets.HOSTINGER_USER }}
           PASS: ${{ secrets.HOSTINGER_PASSWORD }}
         run: |
+          if [ "${{ inputs.test_second_try }}" = "true" ]; then echo "Test run: skipping the first try"; exit 1; fi
           bash scripts/db-backup.sh "${ATTEMPTS:-4}"
           echo "done=true" >> "$GITHUB_OUTPUT"
 
