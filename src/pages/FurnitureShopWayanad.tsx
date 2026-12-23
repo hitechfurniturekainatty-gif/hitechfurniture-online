@@ -21,7 +21,7 @@ const FAQS = [
   { q: "Do you have furniture for every budget?", a: "Yes. We stock budget, mid-range and premium furniture and mattresses. Tell us your budget and we will show suitable options." },
   { q: "Do you deliver outside Wayanad?", a: "Yes. We deliver across Wayanad and Malabar, and to Bengaluru and Tamil Nadu on request." },
   { q: "Can you make furniture to my size?", a: "Yes. Cots, wardrobes, sofas and dining sets can be made to your size, finish and budget." },
-  { q: "How can I contact you?", a: "Call or WhatsApp 98951 34482 or 95266 10404, message us on Instagram or Facebook, or send an enquiry from this website." },
+  { q: "How can I contact you?", a: "Call 98951 34482 or 95266 10404, WhatsApp 99475 32233, message us on Instagram or Facebook, or send an enquiry from this website." },
 ];
 
 const FAQ_JSONLD = {

@@ -29,7 +29,7 @@ import {
   User,
   Clock,
 } from "lucide-react";
-import { buildWhatsAppUrl, WHATSAPP_BUTTON_CLASS, WHATSAPP_NUMBER } from "@/lib/brand";
+import { buildWhatsAppUrl, WHATSAPP_BUTTON_CLASS, CALL_NUMBER } from "@/lib/brand";
 import { DEFAULT_MAPS_URL } from "@/lib/socialLinks";
 import { SocialIcon } from "@/components/SocialLinks";
 import {
@@ -848,7 +848,7 @@ const SuccessView = ({
         </Button>
         <div className="grid grid-cols-2 gap-3">
           <Button asChild variant="outline" className="h-11 w-full">
-            <a href={`tel:+${WHATSAPP_NUMBER}`}>
+            <a href={`tel:+${CALL_NUMBER}`}>
               <Phone className="mr-2 h-4 w-4" /> Call us
             </a>
           </Button>

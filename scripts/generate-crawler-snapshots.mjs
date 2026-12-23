@@ -157,6 +157,8 @@ const faqJsonLd = (items) => ({
 
 const PHONE_DISPLAY = "+91 98951 34482";
 const PHONE_TEL = "+919895134482";
+const WHATSAPP_DISPLAY = "+91 99475 32233";
+const WHATSAPP_LINK = "https://wa.me/919947532233";
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.jpg`;
 
 // Social link previews (WhatsApp, Facebook, Instagram DMs, Telegram) are read
@@ -199,7 +201,7 @@ ${(Array.isArray(jsonLd) ? jsonLd : [jsonLd]).map((j) => `<script type="applicat
 ${bodyHtml}
 </main>
 <footer>
-<p>${esc(BRAND)} — Edapetty Shopping Centre, Edapetty, Kalpetta, Wayanad, PIN 673122. Phone / WhatsApp: <a href="tel:${PHONE_TEL}">${PHONE_DISPLAY}</a>. <a href="${SITE_URL}">Visit the full interactive site</a>.</p>
+<p>${esc(BRAND)} — Edapetty Shopping Centre, Edapetty, Kalpetta, Wayanad, PIN 673122. Phone: <a href="tel:${PHONE_TEL}">${PHONE_DISPLAY}</a> · WhatsApp: <a href="${WHATSAPP_LINK}">${WHATSAPP_DISPLAY}</a>. <a href="${SITE_URL}">Visit the full interactive site</a>.</p>
 </footer>
 </body>
 </html>
@@ -224,7 +226,7 @@ async function main() {
       jsonLd: [LOCAL_BUSINESS_JSONLD, faqJsonLd(GENERAL_FAQ)],
       bodyHtml: `
 <p>Hitech Furniture &amp; Interiors is a furniture retailer, wholesaler and interior design business at Edapetty Shopping Centre, Edapetty, Kalpetta, Wayanad, PIN 673122, Kerala, operating for over 14 years. Browse the full catalog at <a href="${SITE_URL}/catalog">hitechfurniture.online/catalog</a>.</p>
-<p>Call or WhatsApp: <a href="tel:${PHONE_TEL}">${PHONE_DISPLAY}</a> · <a href="https://wa.me/${PHONE_TEL.slice(1)}">Chat on WhatsApp</a></p>
+<p>Call: <a href="tel:${PHONE_TEL}">${PHONE_DISPLAY}</a> · WhatsApp: <a href="${WHATSAPP_LINK}">${WHATSAPP_DISPLAY}</a></p>
 <p>Showroom in Kalpetta, Wayanad. Sales and delivery across Kerala including the Malabar region, Bengaluru and Tamil Nadu.</p>
 ${faqBlockHtml(GENERAL_FAQ)}`,
     })
@@ -263,7 +265,7 @@ ${faqBlockHtml(GENERAL_FAQ)}`,
       jsonLd: LOCAL_BUSINESS_JSONLD,
       bodyHtml: `<p>${BRAND} has served customers in Kalpetta, Wayanad, Kerala for over 14 years, offering furniture retail, wholesale, custom-made furniture and interior design for every budget. Branded mattresses: Kurlon, Repose, Peps. Delivery across Wayanad, Malabar, Kerala, Bengaluru and Tamil Nadu.</p>
 <p><strong>Address:</strong> Hitech Furniture and Interiors, Edapetty Shopping Centre, Edapetty, Kalpetta, Wayanad, Kerala - 673122 (Kalpetta–Sulthan Bathery road). <a href="https://maps.app.goo.gl/DQWJCG1xRGEcRzx56">Google Maps</a></p>
-<p><strong>Phone / WhatsApp:</strong> +91 98951 34482, +91 95266 10404 · <strong>Hours:</strong> Monday–Saturday 9:30 AM – 8:30 PM</p>`,
+<p><strong>Phone:</strong> +91 98951 34482, +91 95266 10404 · <strong>WhatsApp:</strong> +91 99475 32233 · <strong>Hours:</strong> Monday–Saturday 9:30 AM – 8:30 PM</p>`,
     })
   );
 
@@ -274,7 +276,7 @@ ${faqBlockHtml(GENERAL_FAQ)}`,
     { q: "Do you deliver outside Wayanad?", a: "Yes. Delivery across Wayanad and Malabar, and to Bengaluru and Tamil Nadu on request." },
     { q: "Can you make furniture to my size?", a: "Yes. Cots, wardrobes, sofas and dining sets are made to your size, finish and budget." },
     { q: "Which mattress brands are available?", a: "Kurlon, Repose, Peps, Modo and local makes, for every budget." },
-    { q: "How can I contact Hitech Furniture?", a: "Call or WhatsApp 98951 34482 or 95266 10404, message on Instagram or Facebook, or send an enquiry from hitechfurniture.online." },
+    { q: "How can I contact Hitech Furniture?", a: "Call 98951 34482 or 95266 10404, WhatsApp 99475 32233, message on Instagram or Facebook, or send an enquiry from hitechfurniture.online." },
   ];
   mkdirSync("public/_snapshots", { recursive: true });
   writeFileSync(
@@ -287,7 +289,7 @@ ${faqBlockHtml(GENERAL_FAQ)}`,
       bodyHtml: `<p>${BRAND} is a furniture showroom, custom furniture maker and interior designer in Kalpetta, Wayanad, Kerala, in business for more than 14 years. Furniture for premium, mid-range and low budgets.</p>
 <h2>Products</h2><ul><li>Sofas, recliners, centre tables, TV units</li><li>Wooden and steel cots, storage beds, bedroom sets</li><li>Mattresses: Kurlon, Repose, Peps, Modo and local makes</li><li>Dining tables and chairs (4, 6, 8 seater)</li><li>Wardrobes, dressing tables, shelves</li><li>Custom furniture made to size</li><li>Complete home and shop interiors</li></ul>
 <p><strong>Address:</strong> Hitech Furniture and Interiors, Edapetty Shopping Centre, Edapetty, Kalpetta, Wayanad, Kerala - 673122 (Kalpetta–Sulthan Bathery road). <a href="https://maps.app.goo.gl/DQWJCG1xRGEcRzx56">Google Maps</a></p>
-<p><strong>Phone / WhatsApp:</strong> +91 98951 34482, +91 95266 10404 · <strong>Hours:</strong> Monday–Saturday 9:30 AM – 8:30 PM</p>
+<p><strong>Phone:</strong> +91 98951 34482, +91 95266 10404 · <strong>WhatsApp:</strong> +91 99475 32233 · <strong>Hours:</strong> Monday–Saturday 9:30 AM – 8:30 PM</p>
 ${faqBlockHtml(WAYANAD_FAQ)}`,
     })
   );

@@ -1,4 +1,6 @@
-export const WHATSAPP_NUMBER = "919895134482"; // +91 98951 34482
+// WhatsApp chats go to the AI + staff inbox number; phone calls stay on the shop number.
+export const WHATSAPP_NUMBER = "919947532233"; // +91 99475 32233
+export const CALL_NUMBER = "919895134482"; // +91 98951 34482
 export const BRAND_NAME = "My Hitech";
 export const BRAND_FULL_NAME = "My Hitech — Furniture & Interiors";
 export const BRAND_TAGLINE = "Crafted interiors for considered living.";
