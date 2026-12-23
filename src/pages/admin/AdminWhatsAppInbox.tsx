@@ -170,9 +170,10 @@ const InboxPage = () => {
     const { data, error } = await (supabase as any)
       .from("whatsapp_messages")
       .select("id,phone,customer_name,direction,message_text,created_at")
-      .order("created_at", { ascending: true })
-      .limit(2000);
-    if (!error && data) setMessages(data as Message[]);
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    // The server returns at most 1000 rows, so take the newest ones.
+    if (!error && data) setMessages((data as Message[]).reverse());
     setLoading(false);
   };
 
@@ -204,7 +205,8 @@ const InboxPage = () => {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "whatsapp_messages" },
         (payload) => {
-          setMessages((prev) => [...prev, payload.new as Message]);
+          const row = payload.new as Message;
+          setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
           void loadMeta();
         },
       )
@@ -264,6 +266,9 @@ const InboxPage = () => {
   }, [filtered, selectedPhone]);
 
   const active = filtered.find((c) => c.phone === selectedPhone) ?? null;
+  // WhatsApp allows a free-text reply only within 24 hours of the customer's last message.
+  const lastIncomingAt = active ? [...active.messages].reverse().find((m) => m.direction === "incoming")?.created_at : undefined;
+  const windowClosed = !!active && (!lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 3600 * 1000);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -271,7 +276,7 @@ const InboxPage = () => {
 
   const sendReply = async () => {
     const text = reply.trim();
-    if (!active || !text || sending) return;
+    if (!active || !text || sending || windowClosed) return;
 
     setSending(true);
     try {
@@ -337,7 +342,7 @@ const InboxPage = () => {
                 {health?.gateways?.n8n && health?.gateways?.cloud_api ? " + " : ""}
                 {health?.gateways?.cloud_api ? "Cloud API fallback" : ""}
               </span>
-              {health?.last_failure && (
+              {health?.last_failure && (!health?.last_success || health.last_failure.created_at > health.last_success.created_at) && (
                 <span className="ml-1 text-amber-700">
                   Last failure: {health.last_failure.gateway} · {health.last_failure.error_message || "send failed"}
                 </span>
@@ -552,6 +557,12 @@ const InboxPage = () => {
                   <div ref={bottomRef} />
                 </div>
                 <div className="border-t bg-background p-3">
+                  {windowClosed && (
+                    <p className="mb-2 rounded-lg bg-amber-100 px-3 py-2 text-xs text-amber-900">
+                      Customer-ന്റെ അവസാന message കഴിഞ്ഞ് 24 മണിക്കൂർ കഴിഞ്ഞു. ഇവിടെ നിന്ന് reply പോകില്ല,{" "}
+                      <a href={`tel:+${active.phone}`} className="font-medium underline">customer-നെ വിളിക്കുക</a>.
+                    </p>
+                  )}
                   <div className="flex items-end gap-2">
                     <textarea
                       value={reply}
@@ -570,7 +581,7 @@ const InboxPage = () => {
                     <button
                       type="button"
                       onClick={() => void sendReply()}
-                      disabled={sending || !reply.trim()}
+                      disabled={sending || !reply.trim() || windowClosed}
                       className="inline-flex h-[52px] min-w-[52px] items-center justify-center rounded-xl bg-[#0E5C66] px-4 text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                       aria-label="Send WhatsApp reply"
                     >

@@ -35,11 +35,9 @@ Deno.serve(async (req) => {
     ]);
     if (!isAdmin && !isStaff) return json({ error: "Office staff only" }, 403);
 
-    const n8nConfigured = !!Deno.env.get("N8N_WHATSAPP_REPLY_WEBHOOK_URL");
-    const cloudConfigured = !!(
-      Deno.env.get("WHATSAPP_ACCESS_TOKEN") &&
-      Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")
-    );
+    // Replies always go through the n8n workflow "[WA] Website Inbox Send".
+    const n8nConfigured = true;
+    const cloudConfigured = false;
 
     const { data: logs } = await admin
       .from("whatsapp_send_logs")

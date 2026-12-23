@@ -12,14 +12,12 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const cleanPhone = (value: string) => value.replace(/\D/g, "");
+// n8n workflow "[WA] Website Inbox Send". It only receives an outbox id and
+// sends the message stored under that id, once.
+const SEND_WEBHOOK = "https://n8n.hitechfurniture.online/webhook/wa-inbox-send";
+const REPLY_WINDOW_MS = 24 * 3600 * 1000;
 
-type GatewayResult = {
-  ok: boolean;
-  gateway: "n8n" | "cloud_api";
-  providerMessageId?: string | null;
-  error?: string;
-};
+const cleanPhone = (value: string) => value.replace(/\D/g, "");
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -55,113 +53,64 @@ Deno.serve(async (req) => {
     if (!message) return json({ error: "Message is required" }, 400);
     if (message.length > 4096) return json({ error: "Message is too long" }, 400);
 
-    const attempts: GatewayResult[] = [];
-
-    const writeLog = async (result: GatewayResult) => {
-      await admin.from("whatsapp_send_logs").insert({
-        phone,
-        gateway: result.gateway,
-        status: result.ok ? "success" : "failed",
-        error_message: result.error ?? null,
-        provider_message_id: result.providerMessageId ?? null,
-        staff_user_id: userId,
+    // WhatsApp delivers free text only within 24 hours of the customer's last message.
+    const { data: lastIn, error: lastInErr } = await admin
+      .from("whatsapp_messages")
+      .select("created_at")
+      .eq("phone", phone)
+      .eq("direction", "incoming")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lastInErr) return json({ ok: false, error: "Could not check the chat. Please try again." });
+    if (!lastIn || Date.now() - new Date(lastIn.created_at).getTime() > REPLY_WINDOW_MS) {
+      return json({
+        ok: false,
+        reason: "window_closed",
+        error: "Customer-ന്റെ അവസാന message കഴിഞ്ഞ് 24 മണിക്കൂർ കഴിഞ്ഞു. WhatsApp ഇനി ഇത് അനുവദിക്കില്ല, customer-നെ വിളിക്കുക.",
       });
-    };
-
-    const sendViaN8n = async (): Promise<GatewayResult | null> => {
-      const webhook = Deno.env.get("N8N_WHATSAPP_REPLY_WEBHOOK_URL");
-      if (!webhook) return null;
-      const secret = Deno.env.get("N8N_WHATSAPP_REPLY_WEBHOOK_SECRET");
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 12000);
-        const r = await fetch(webhook, {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json",
-            ...(secret ? { "x-hitech-webhook-secret": secret } : {}),
-          },
-          body: JSON.stringify({
-            phone,
-            message,
-            customer_name: customerName,
-            source: "website_whatsapp_inbox",
-            staff_user_id: userId,
-          }),
-        });
-        clearTimeout(timer);
-        const text = await r.text();
-        let payload: any = null;
-        try { payload = text ? JSON.parse(text) : null; } catch {}
-        if (!r.ok) {
-          return { ok: false, gateway: "n8n", error: payload?.message || text || `HTTP ${r.status}` };
-        }
-        return { ok: true, gateway: "n8n", providerMessageId: payload?.message_id || payload?.id || null };
-      } catch (e) {
-        return { ok: false, gateway: "n8n", error: e instanceof Error ? e.message : "n8n request failed" };
-      }
-    };
-
-    const sendViaCloudApi = async (): Promise<GatewayResult | null> => {
-      const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
-      const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
-      const graphVersion = Deno.env.get("WHATSAPP_GRAPH_VERSION") || "v23.0";
-      if (!token || !phoneNumberId) return null;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 12000);
-        const r = await fetch(`https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`, {
-          method: "POST",
-          signal: controller.signal,
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: phone,
-            type: "text",
-            text: { preview_url: false, body: message },
-          }),
-        });
-        clearTimeout(timer);
-        const payload = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          return { ok: false, gateway: "cloud_api", error: payload?.error?.message || `HTTP ${r.status}` };
-        }
-        return { ok: true, gateway: "cloud_api", providerMessageId: payload?.messages?.[0]?.id || null };
-      } catch (e) {
-        return { ok: false, gateway: "cloud_api", error: e instanceof Error ? e.message : "Cloud API request failed" };
-      }
-    };
-
-    const n8nResult = await sendViaN8n();
-    if (n8nResult) {
-      attempts.push(n8nResult);
-      await writeLog(n8nResult);
     }
 
-    let sent = n8nResult?.ok ? n8nResult : null;
+    const { data: queued, error: queueErr } = await admin
+      .from("whatsapp_outbox")
+      .insert({ phone, message, staff_user_id: userId })
+      .select("id")
+      .single();
+    if (queueErr || !queued) return json({ ok: false, error: "Could not queue the message. Please try again." });
 
-    if (!sent) {
-      const cloudResult = await sendViaCloudApi();
-      if (cloudResult) {
-        attempts.push(cloudResult);
-        await writeLog(cloudResult);
-        if (cloudResult.ok) sent = cloudResult;
-      }
+    let ok = false;
+    let providerMessageId: string | null = null;
+    let failure: string | null = null;
+    try {
+      const r = await fetch(SEND_WEBHOOK, {
+        method: "POST",
+        signal: AbortSignal.timeout(20000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: queued.id }),
+      });
+      const payload = await r.json().catch(() => null);
+      ok = r.ok && payload?.ok === true;
+      providerMessageId = payload?.message_id ?? null;
+      if (!ok) failure = payload?.error || `HTTP ${r.status}`;
+    } catch (e) {
+      failure = e instanceof Error ? e.message : "Send request failed";
     }
 
-    if (!sent) {
-      const configured = {
-        n8n: !!Deno.env.get("N8N_WHATSAPP_REPLY_WEBHOOK_URL"),
-        cloud_api: !!(Deno.env.get("WHATSAPP_ACCESS_TOKEN") && Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")),
-      };
-      const detail = attempts.length
-        ? attempts.map((a) => `${a.gateway}: ${a.error || "failed"}`).join(" | ")
-        : "No WhatsApp send gateway is configured.";
-      return json({ error: "WhatsApp send failed", detail, configured, attempts }, 502);
-    }
+    await Promise.all([
+      admin.from("whatsapp_outbox").update({ status: ok ? "sent" : "failed" }).eq("id", queued.id),
+      admin.from("whatsapp_send_logs").insert({
+        phone,
+        gateway: "n8n",
+        status: ok ? "success" : "failed",
+        error_message: failure,
+        provider_message_id: providerMessageId,
+        staff_user_id: userId,
+      }),
+    ]);
 
+    if (!ok) return json({ ok: false, error: `WhatsApp send failed: ${failure}` });
+
+    // sender_type "staff" also pauses the AI in this chat for 2 hours (database trigger).
     const { data: inserted, error: insertErr } = await admin
       .from("whatsapp_messages")
       .insert({
@@ -169,25 +118,18 @@ Deno.serve(async (req) => {
         customer_name: customerName,
         direction: "outgoing",
         message_text: message,
+        sender_type: "staff",
+        sent_by: userId,
       })
       .select("id,phone,customer_name,direction,message_text,created_at")
       .single();
 
-    if (insertErr) {
-      return json({
-        ok: true,
-        warning: "Message sent but local chat history update failed",
-        gateway: sent.gateway,
-        provider_message_id: sent.providerMessageId ?? null,
-      });
-    }
-
     return json({
       ok: true,
-      gateway: sent.gateway,
-      message: inserted,
-      provider_message_id: sent.providerMessageId ?? null,
-      fallback_used: !!n8nResult && !n8nResult.ok && sent.gateway === "cloud_api",
+      gateway: "n8n",
+      message: insertErr ? null : inserted,
+      warning: insertErr ? "Message sent but local chat history update failed" : undefined,
+      provider_message_id: providerMessageId,
     });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
