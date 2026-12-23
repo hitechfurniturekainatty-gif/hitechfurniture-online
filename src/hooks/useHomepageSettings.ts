@@ -3,24 +3,46 @@ import { supabase } from "@/integrations/supabase/client";
 import type { HomepageSettings } from "@/lib/homepage";
 
 /**
- * Lightweight reader for the singleton home page settings row.
- * Used by header/footer/FAB so admin updates appear instantly without a redeploy.
+ * Shared, live reader for the singleton home page settings row.
+ * Used by header/footer/FAB/social links. One request and one realtime
+ * channel for the whole page, so admin edits (phone, address, WhatsApp
+ * message, footer text…) appear on open pages without a refresh.
  */
+let current: HomepageSettings | null = null;
+let channel: ReturnType<typeof supabase.channel> | null = null;
+const listeners = new Set<(s: HomepageSettings | null) => void>();
+
+function fetchSettings(): void {
+  void Promise.resolve(supabase.from("homepage_settings").select("*").limit(1).maybeSingle())
+    .then(({ data }) => {
+      if (data) {
+        current = data as HomepageSettings;
+        listeners.forEach((l) => l(current));
+      }
+    })
+    .catch(() => { /* keep last known settings */ });
+}
+
 export const useHomepageSettings = () => {
-  const [settings, setSettings] = useState<HomepageSettings | null>(null);
+  const [settings, setSettings] = useState<HomepageSettings | null>(current);
 
   useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("homepage_settings")
-      .select("*")
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled && data) setSettings(data as HomepageSettings);
-      });
+    listeners.add(setSettings);
+    if (current) setSettings(current);
+    if (!channel) {
+      // Not live yet (first mount, or every reader had unmounted): read fresh, then follow changes.
+      fetchSettings();
+      channel = supabase
+        .channel(`homepage-settings-${Math.random().toString(36).slice(2)}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "homepage_settings" }, () => fetchSettings())
+        .subscribe();
+    }
     return () => {
-      cancelled = true;
+      listeners.delete(setSettings);
+      if (!listeners.size && channel) {
+        void supabase.removeChannel(channel);
+        channel = null;
+      }
     };
   }, []);
 

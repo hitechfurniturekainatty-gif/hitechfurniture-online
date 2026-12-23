@@ -20,6 +20,7 @@ type Scene = {
   label: string;
   imageUrl: string;
   /** Admin Hero Slider extras (offers etc.) */
+  headline?: string | null;
   subtitle?: string | null;
   ctaLabel?: string | null;
   ctaLink?: string | null;
@@ -84,6 +85,7 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
         imageUrl: s.image_url,
         mobileUrl: s.image_url,
         alt: s.headline || "Hitech Furniture and Interiors",
+        headline: s.headline,
         subtitle: s.subheadline,
         ctaLabel: s.cta_label,
         ctaLink: s.cta_link,
@@ -164,6 +166,29 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
   const activeIndex = Math.min(Math.floor(progress * SCENES.length), SCENES.length - 1);
   const introFade = clamp(1 - progress * 1.45);
 
+  // Text on the big photo. Every admin box shows on the site; when several
+  // boxes fill the same spot, the most specific one wins:
+  //   1. Hero Slider → this slide's Headline / Subheadline / Button
+  //   2. Page Layout → "Big photo section (top)"
+  //   3. Main Images → overlay text boxes
+  //   4. built-in default
+  const trim = (v?: string | null) => (v ?? "").trim();
+  const override = (k: string) => trim(L.text[`hero.${k}`]);
+  const active = fromSlides ? SCENES[activeIndex] : undefined;
+  const settingsTitle = [trim(settings?.hero_headline_line1), trim(settings?.hero_headline_line2)].filter(Boolean).join(" ");
+  const heroBadge = override("badge") || trim(settings?.hero_brand_text) || h("badge");
+  const heroTitle = trim(active?.headline) || override("title") || settingsTitle || h("title");
+  const heroBody = trim(active?.subtitle) || h("body");
+  const heroBtnLabel = trim(active?.ctaLabel) || h("btn1");
+  const heroBtnLink = trim(active?.ctaLink) || "/catalog";
+  const heroBtnExternal = /^https?:\/\//i.test(heroBtnLink);
+  const scrollHint = trim(settings?.hero_scroll_hint) || "Scroll to explore";
+  const captionEyebrow = trim(settings?.hero_caption_eyebrow);
+  const captionTitle = trim(settings?.hero_caption_title);
+  const showText = settings?.show_hero_text !== false;
+
+  if (settings && settings.show_hero_window === false) return null;
+
   return (
     <>
       <section
@@ -220,14 +245,14 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
           <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-b from-black/55 via-black/35 to-black/45 md:bg-gradient-to-r md:from-black/60 md:via-black/25 md:to-transparent" />
 
           <div className="absolute inset-0 z-10 flex flex-col justify-between px-5 pb-10 pt-24 sm:px-8 md:px-12 md:pt-28 lg:px-20">
-            <div className="max-w-4xl">
+            <div className={showText ? "max-w-4xl" : "invisible max-w-4xl"} aria-hidden={!showText}>
               <div className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-black/40 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white backdrop-blur-md sm:text-xs">
                 <Sparkles className="h-3.5 w-3.5" />
-                {h("badge")}
+                {heroBadge}
               </div>
 
               <h1 className="mt-5 max-w-4xl font-display text-4xl leading-[1.02] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.65)] sm:text-5xl md:text-6xl lg:text-7xl">
-                {h("title")}
+                {heroTitle}
               </h1>
 
               <div className="mt-5 flex flex-wrap gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white sm:text-xs">
@@ -237,15 +262,16 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
               </div>
 
               <p className="mt-4 max-w-2xl text-sm font-medium leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.75)] sm:text-base md:text-lg">
-                {h("body")}
+                {heroBody}
               </p>
 
               <div className="pointer-events-auto mt-7 flex flex-col gap-3 sm:flex-row">
                 <a
-                  href="/catalog"
+                  href={heroBtnLink}
+                  {...(heroBtnExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-slate-900 shadow-xl transition hover:-translate-y-0.5 hover:bg-slate-100"
                 >
-                  {h("btn1")}
+                  {heroBtnLabel}
                   <ArrowRight className="h-4 w-4" />
                 </a>
                 <button
@@ -260,8 +286,14 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
             </div>
 
             <div className="flex items-end justify-between gap-6">
-              {/* "Explore <room>" label removed on request — keeps the hero clean. */}
-              <div />
+              {/* "Explore <room>" label removed on request — keeps the hero clean.
+                  The Main Images caption shows here only when it is filled in. */}
+              {showText && (captionEyebrow || captionTitle) ? (
+                <div className="max-w-sm text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.75)]">
+                  {captionEyebrow && <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-white/80 sm:text-xs">{captionEyebrow}</p>}
+                  {captionTitle && <p className="mt-1 font-display text-xl leading-tight sm:text-2xl">{captionTitle}</p>}
+                </div>
+              ) : <div />}
 
               <div className="hidden items-center gap-3 md:flex">
                 <div className="flex gap-2">
@@ -290,7 +322,7 @@ export const LuxuryScrollHero = ({ layout, slides, settings }: { layout?: HomeLa
               className="pointer-events-none absolute bottom-9 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center gap-1.5 text-white/80 sm:flex"
               style={{ opacity: introFade }}
             >
-              <span className="text-[9px] font-medium uppercase tracking-[0.35em]">Scroll to explore</span>
+              <span className="text-[9px] font-medium uppercase tracking-[0.35em]">{scrollHint}</span>
               <ChevronDown className="h-4 w-4 animate-bounce" aria-hidden />
             </div>
           )}

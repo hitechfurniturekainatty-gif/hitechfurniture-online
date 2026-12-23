@@ -495,15 +495,17 @@ const GoogleReviewCta = ({ reviewUrl, eyebrow, title, body, btn }: { reviewUrl: 
 const DynamicSection = ({ section }: { section: HomepageSection }) => {
   const cls = presetClasses(section.style_preset);
   const align = alignClass(section.text_align);
-  const isHttp = section.cta_link?.startsWith("http");
-  const cta = section.cta_label && section.cta_link ? (
+  // A button shows as soon as it has a label; an empty link goes to the catalog.
+  const ctaLink = section.cta_link?.trim() || "/catalog";
+  const isHttp = /^(https?:|mailto:|tel:)/i.test(ctaLink);
+  const cta = section.cta_label?.trim() ? (
     isHttp ? (
       <Button asChild size="lg" className="mt-6">
-        <a href={section.cta_link} target="_blank" rel="noopener">{section.cta_label}</a>
+        <a href={ctaLink} target="_blank" rel="noopener">{section.cta_label}</a>
       </Button>
     ) : (
       <Button asChild size="lg" className="mt-6">
-        <Link to={section.cta_link}>{section.cta_label}</Link>
+        <Link to={ctaLink}>{section.cta_label}</Link>
       </Button>
     )
   ) : null;
@@ -515,6 +517,10 @@ const DynamicSection = ({ section }: { section: HomepageSection }) => {
         {section.title && <h2 className="mx-auto max-w-2xl font-display text-3xl md:text-5xl">{section.title}</h2>}
         {section.body && <p className="mx-auto mt-4 max-w-xl whitespace-pre-line text-primary-foreground/80">{section.body}</p>}
         {cta && <div className={cn(section.text_align === "center" ? "flex justify-center" : "")}>{cta}</div>}
+        {section.image_url && (
+          <img src={section.image_url} alt={section.title ?? ""} loading="lazy" decoding="async"
+            className="mx-auto mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl object-cover shadow-product" />
+        )}
       </section>
     );
   }

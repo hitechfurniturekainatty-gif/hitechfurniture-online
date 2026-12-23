@@ -22,7 +22,13 @@ export function useSocialLinks() {
   useEffect(() => {
     let alive = true;
     void loadSocialBody().then(b => { if (alive) setBody(b); });
-    return () => { alive = false; };
+    // Live: link edits in the admin Social tab show on open pages without a refresh.
+    const ch = supabase
+      .channel(`social-links-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "homepage_sections", filter: `section_key=eq.${SOCIAL_SECTION_KEY}` },
+        () => { void loadSocialBody(true).then(b => { if (alive) setBody(b); }); })
+      .subscribe();
+    return () => { alive = false; void supabase.removeChannel(ch); };
   }, []);
   return useMemo(() => {
     const config = parseSocialConfig(body ?? null, settings);

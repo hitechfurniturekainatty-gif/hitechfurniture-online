@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SocialLinksAdminCard } from "@/components/admin/SocialLinksAdminCard";
 import { OptimizeHomeImagesButton } from "@/components/admin/OptimizeHomeImagesButton";
 import { HomeLayoutEditor } from "@/components/admin/HomeLayoutEditor";
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SingleImagePicker } from "@/components/admin/SingleImagePicker";
 import { MultiImagePicker } from "@/components/admin/MultiImagePicker";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Plus, Trash2, ArrowUp, ArrowDown, Save, Eye, EyeOff } from "lucide-react";
+import { Loader2, Plus, Trash2, ArrowUp, ArrowDown, Save, Eye, EyeOff, Info } from "lucide-react";
 import {
   fetchHomepageData,
   HeroSlide,
@@ -70,16 +70,134 @@ const AdminHomePage = () => {
       supabase.from("homepage_hero_slides").select("*").order("display_order", { ascending: true }),
       supabase.from("homepage_sections").select("*").order("display_order", { ascending: true }),
     ]);
+    const nextSlides = (slidesRes.data ?? []) as HeroSlide[];
+    // The public-catalog visibility rules live in a hidden system row — keep it out of the editor.
+    const nextSections = ((sectionsRes.data ?? []) as HomepageSection[]).filter((x) => !x.section_key.startsWith("__"));
     if (settingsRes.data) {
       setSettings(settingsRes.data as HomepageSettings);
+      savedSettingsRef.current = settingsRes.data as HomepageSettings;
     } else {
       setSettings({ id: "", ...DEFAULT_SETTINGS, isNew: true });
+      savedSettingsRef.current = null;
     }
-    setSlides((slidesRes.data ?? []) as HeroSlide[]);
-    // The public-catalog visibility rules live in a hidden system row — keep it out of the editor.
-    setSections(((sectionsRes.data ?? []) as HomepageSection[]).filter((x) => !x.section_key.startsWith("__")));
+    setSlides(nextSlides);
+    savedSlidesRef.current = Object.fromEntries(nextSlides.map((x) => [x.id, x]));
+    setSections(nextSections);
+    savedSectionsRef.current = Object.fromEntries(nextSections.map((x) => [x.id, x]));
     setLoading(false);
   };
+
+  // ---------- auto-save (every text box, switch and dropdown) ----------
+  // Photos were already saved the moment they were picked; text used to wait
+  // for a "Save" click, so typed changes never reached the website. Now every
+  // change is saved ~1 second after the last key press, and only the fields
+  // that really changed are written (so nothing else is overwritten).
+  const savedSettingsRef = useRef<HomepageSettings | null>(null);
+  const savedSlidesRef = useRef<Record<string, HeroSlide>>({});
+  const savedSectionsRef = useRef<Record<string, HomepageSection>>({});
+  const latest = useRef({ settings, slides, sections });
+  latest.current = { settings, slides, sections };
+  const busyRef = useRef(false);
+  const againRef = useRef(false);
+  const [autoState, setAutoState] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
+  const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
+
+  const changedFields = <T extends object>(cur: T, prev: T | undefined, keys: (keyof T)[]): Partial<T> => {
+    const out: Partial<T> = {};
+    for (const k of keys) {
+      if (JSON.stringify(cur[k] ?? null) !== JSON.stringify(prev?.[k] ?? null)) out[k] = cur[k];
+    }
+    return out;
+  };
+  const SETTINGS_SKIP = new Set(["id", "isNew", "theme", "created_at", "updated_at", "singleton"]);
+  const SLIDE_KEYS: (keyof HeroSlide)[] = ["image_url", "headline", "subheadline", "cta_label", "cta_link", "is_visible"];
+  const SECTION_KEYS: (keyof HomepageSection)[] = ["eyebrow", "title", "body", "cta_label", "cta_link", "image_url", "image_urls", "style_preset", "text_align", "is_visible"];
+
+  const pendingWork = () => {
+    const { settings: st, slides: sl, sections: se } = latest.current;
+    const jobs: { label: string; run: () => Promise<void>; commit: () => void }[] = [];
+    if (st && !st.isNew && st.id && savedSettingsRef.current) {
+      const keys = (Object.keys(st) as (keyof HomepageSettings)[]).filter((k) => !SETTINGS_SKIP.has(k as string));
+      const patch = changedFields(st as HomepageSettings, savedSettingsRef.current, keys);
+      if (Object.keys(patch).length) {
+        const snap = { ...st } as HomepageSettings;
+        jobs.push({
+          label: "settings",
+          run: async () => {
+            const { data, error } = await supabase.from("homepage_settings").update(patch as never).eq("id", st.id).select("id");
+            if (error) throw error;
+            if (!data?.length) throw new Error("Not saved — please log in again as admin.");
+          },
+          commit: () => { savedSettingsRef.current = { ...(savedSettingsRef.current ?? snap), ...patch } as HomepageSettings; },
+        });
+      }
+    }
+    for (const x of sl) {
+      const patch = changedFields(x, savedSlidesRef.current[x.id], SLIDE_KEYS);
+      if (!Object.keys(patch).length) continue;
+      jobs.push({
+        label: "slide",
+        run: async () => {
+          const { data, error } = await supabase.from("homepage_hero_slides").update(patch).eq("id", x.id).select("id");
+          if (error) throw error;
+          if (!data?.length) throw new Error("Not saved — please log in again as admin.");
+        },
+        commit: () => { savedSlidesRef.current[x.id] = { ...(savedSlidesRef.current[x.id] ?? x), ...patch }; },
+      });
+    }
+    for (const x of se) {
+      const patch = changedFields(x, savedSectionsRef.current[x.id], SECTION_KEYS);
+      if (!Object.keys(patch).length) continue;
+      jobs.push({
+        label: "section",
+        run: async () => {
+          const { data, error } = await supabase.from("homepage_sections").update(patch).eq("id", x.id).select("id");
+          if (error) throw error;
+          if (!data?.length) throw new Error("Not saved — please log in again as admin.");
+        },
+        commit: () => { savedSectionsRef.current[x.id] = { ...(savedSectionsRef.current[x.id] ?? x), ...patch }; },
+      });
+    }
+    return jobs;
+  };
+
+  const flushSaves = useCallback(async (): Promise<boolean> => {
+    if (busyRef.current) { againRef.current = true; return true; }
+    const jobs = pendingWork();
+    if (!jobs.length) { setAutoState((s) => (s === "pending" ? "saved" : s)); return true; }
+    busyRef.current = true;
+    setAutoState("saving");
+    let ok = true;
+    for (const j of jobs) {
+      try { await j.run(); j.commit(); } catch (e) {
+        ok = false;
+        toast({ title: "Save failed", description: e instanceof Error ? e.message : (e as { message?: string })?.message, variant: "destructive" });
+      }
+    }
+    busyRef.current = false;
+    setAutoState(ok ? "saved" : "error");
+    if (ok) setAutoSavedAt(new Date());
+    if (againRef.current) { againRef.current = false; void flushSaves(); }
+    return ok;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!pendingWork().length) return;
+    setAutoState("pending");
+    const t = window.setTimeout(() => void flushSaves(), 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings, slides, sections, loading]);
+
+  // Save anything still waiting when leaving the page.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (pendingWork().length) { void flushSaves(); e.preventDefault(); } };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); void flushSaves(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     load();
@@ -88,6 +206,13 @@ const AdminHomePage = () => {
   // ---------- settings ----------
   const saveSettings = async () => {
     if (!settings) return;
+    if (!settings.isNew) {
+      setSaving(true);
+      const ok = await flushSaves();
+      setSaving(false);
+      if (ok) toast({ title: "Saved — live on the website" });
+      return;
+    }
     setSaving(true);
     // theme is saved only by the Theme tab — never overwrite it from here
     // (stale `theme: {}` here was wiping saved colours).
@@ -125,21 +250,9 @@ const AdminHomePage = () => {
     setSlides((arr) => arr.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   };
 
-  const persistSlide = async (slide: HeroSlide) => {
-    const { error } = await supabase
-      .from("homepage_hero_slides")
-      .update({
-        image_url: slide.image_url,
-        headline: slide.headline,
-        subheadline: slide.subheadline,
-        cta_label: slide.cta_label,
-        cta_link: slide.cta_link,
-        display_order: slide.display_order,
-        is_visible: slide.is_visible,
-      })
-      .eq("id", slide.id);
-    if (error) toast({ title: "Save failed", description: error.message, variant: "destructive" });
-    else toast({ title: "Slide saved" });
+  // "Save" buttons stay for peace of mind: they save right away instead of waiting a second.
+  const persistSlide = async (_slide: HeroSlide) => {
+    if (await flushSaves()) toast({ title: "Slide saved — live on the website" });
   };
 
   const deleteSlide = async (id: string) => {
@@ -154,6 +267,7 @@ const AdminHomePage = () => {
     const idx = sorted.findIndex((s) => s.id === id);
     const swap = sorted[idx + dir];
     if (!swap) return;
+    await flushSaves();
     const a = sorted[idx];
     const aOrder = a.display_order;
     const bOrder = swap.display_order;
@@ -191,25 +305,8 @@ const AdminHomePage = () => {
     setSections((arr) => arr.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   };
 
-  const persistSection = async (section: HomepageSection) => {
-    const { error } = await supabase
-      .from("homepage_sections")
-      .update({
-        eyebrow: section.eyebrow,
-        title: section.title,
-        body: section.body,
-        cta_label: section.cta_label,
-        cta_link: section.cta_link,
-        image_url: section.image_url,
-        image_urls: section.image_urls,
-        style_preset: section.style_preset,
-        text_align: section.text_align,
-        display_order: section.display_order,
-        is_visible: section.is_visible,
-      })
-      .eq("id", section.id);
-    if (error) toast({ title: "Save failed", description: error.message, variant: "destructive" });
-    else toast({ title: "Section saved" });
+  const persistSection = async (_section: HomepageSection) => {
+    if (await flushSaves()) toast({ title: "Section saved — live on the website" });
   };
 
   const deleteSection = async (id: string) => {
@@ -224,6 +321,7 @@ const AdminHomePage = () => {
     const idx = sorted.findIndex((s) => s.id === id);
     const swap = sorted[idx + dir];
     if (!swap) return;
+    await flushSaves();
     const a = sorted[idx];
     const aOrder = a.display_order;
     const bOrder = swap.display_order;
@@ -276,6 +374,9 @@ const AdminHomePage = () => {
           <TabsTrigger value="contact" className="whitespace-nowrap">Contact &amp; Find Us</TabsTrigger>
           <TabsTrigger value="social" className="whitespace-nowrap">Social</TabsTrigger>
         </TabsList>
+        <p className={`-mt-2 mb-3 text-xs font-medium ${autoState === "error" ? "text-destructive" : autoState === "saving" || autoState === "pending" ? "text-amber-600" : "text-emerald-600"}`}>
+          {autoState === "saving" ? "Saving…" : autoState === "pending" ? "Saving soon…" : autoState === "error" ? "Some changes could not be saved — see the red message, then try again." : autoSavedAt ? `✓ Saved & live on the website (${autoSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})` : "Every tab saves by itself about 1 second after you stop typing, and shows on the website at once."}
+        </p>
 
         {/* HERO */}
         <TabsContent value="layout" className="space-y-4">
@@ -293,6 +394,10 @@ const AdminHomePage = () => {
               <Button size="sm" onClick={addSlide}><Plus className="mr-1 h-4 w-4" />Add slide</Button>
             </CardHeader>
             <CardContent className="space-y-4">
+              <p className="text-xs text-muted-foreground">
+                Each photo can have its own text. Headline and Subheadline replace the big heading and the line under it while that photo is on screen;
+                the button text and link replace the white button. Leave them empty to use the text from Page Layout → Big photo section (top).
+              </p>
               {sortedSlides.length === 0 && (
                 <p className="rounded-md border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
                   No slides yet. Add your first banner — it will auto-advance every 5 seconds on the home page.
@@ -382,15 +487,20 @@ const AdminHomePage = () => {
             </CardHeader>
             <CardContent className="space-y-6">
               <p className="text-xs text-muted-foreground">
-                These are the three full-screen images used by the scroll-linked
-                "Visual Journey" hero on the home page. Leave any field blank to
-                fall back to the bundled default. Recommended size: 1920×1080 or
+                Full-screen photos for the big photo section at the top of the home page.
+                Leave any box empty to use the built-in photo. Recommended size: 1920×1080 or
                 larger, landscape.
               </p>
+              {slides.some((x) => x.is_visible && x.image_url) && (
+                <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>ഇപ്പോൾ <b>Hero Slider</b>-ൽ ഫോട്ടോകൾ ഉള്ളതുകൊണ്ട് വെബ്സൈറ്റിൽ അതാണ് കാണിക്കുന്നത്. ഇവിടത്തെ 3 ഫോട്ടോകൾ കാണിക്കുക Hero Slider-ൽ കാണിക്കുന്ന (Visible) slide ഒന്നും ഇല്ലാത്തപ്പോൾ മാത്രം.</span>
+                </p>
+              )}
               {([
-                { key: "hero_arch_image_url", label: "1. Arch villa exterior", hint: "First view — luxury arched entrance, full-screen exterior." },
-                { key: "hero_glass_door_image_url", label: "2. Glass door (mid stage)", hint: "Splits into two halves that swing open as the user scrolls." },
-                { key: "hero_interior_image_url", label: "3. Interior reveal", hint: "Premium living room / sofa shown once the doors are fully open." },
+                { key: "hero_arch_image_url", label: "1. First photo", hint: "Shown first when the page opens." },
+                { key: "hero_glass_door_image_url", label: "2. Second photo", hint: "Shown next as the visitor scrolls." },
+                { key: "hero_interior_image_url", label: "3. Third photo", hint: "Shown after the second photo." },
               ] as const).map(({ key, label, hint }) => (
                 <div key={key} className="grid gap-4 md:grid-cols-[220px_1fr]">
                   <SingleImagePicker
@@ -434,6 +544,11 @@ const AdminHomePage = () => {
               <CardTitle className="text-base">Visibility & overlay text</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <p className="text-xs text-muted-foreground">
+                The top text can be changed in three places. If more than one is filled, the website shows:
+                1) the photo's own text in <b>Hero Slider</b>, then 2) <b>Page Layout → Big photo section (top)</b>, then 3) these boxes.
+                Empty boxes are skipped.
+              </p>
               <div className="flex flex-wrap items-center gap-6">
                 <div className="flex items-center gap-2">
                   <Switch id="show-hero-window" checked={settings.show_hero_window} onCheckedChange={(v) => setSettings({ ...settings, show_hero_window: v })} />
@@ -455,28 +570,28 @@ const AdminHomePage = () => {
                 </div>
                 <div>
                   <Label className="text-xs">Scroll hint text</Label>
-                  <Input value={settings.hero_scroll_hint ?? ""} onChange={(e) => setSettings({ ...settings, hero_scroll_hint: e.target.value })} placeholder="Scroll to enter" />
+                  <Input value={settings.hero_scroll_hint ?? ""} onChange={(e) => setSettings({ ...settings, hero_scroll_hint: e.target.value })} placeholder="Scroll to explore" />
                 </div>
                 <div>
                   <Label className="text-xs">Headline — line 1</Label>
                   <Input value={settings.hero_headline_line1 ?? ""} onChange={(e) => setSettings({ ...settings, hero_headline_line1: e.target.value })} placeholder="Luxury Furniture," />
                 </div>
                 <div>
-                  <Label className="text-xs">Headline — line 2 (italic)</Label>
+                  <Label className="text-xs">Headline — line 2</Label>
                   <Input value={settings.hero_headline_line2 ?? ""} onChange={(e) => setSettings({ ...settings, hero_headline_line2: e.target.value })} placeholder="Redefined." />
                 </div>
                 <div>
-                  <Label className="text-xs">After-doors caption eyebrow</Label>
+                  <Label className="text-xs">Small caption — label (bottom of the photo)</Label>
                   <Input value={settings.hero_caption_eyebrow ?? ""} onChange={(e) => setSettings({ ...settings, hero_caption_eyebrow: e.target.value })} placeholder="Step inside" />
                 </div>
                 <div>
-                  <Label className="text-xs">After-doors caption title</Label>
+                  <Label className="text-xs">Small caption — text (bottom of the photo)</Label>
                   <Input value={settings.hero_caption_title ?? ""} onChange={(e) => setSettings({ ...settings, hero_caption_title: e.target.value })} placeholder="Welcome to the showroom" />
                 </div>
               </div>
               <div className="flex justify-end">
                 <Button onClick={saveSettings} disabled={saving}>
-                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save changes
+                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save now
                 </Button>
               </div>
             </CardContent>
@@ -500,6 +615,13 @@ const AdminHomePage = () => {
                     <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
                       {s.section_key}
                     </span>
+                    {(s.section_key === "hero_intro" || s.section_key === "brand_story") && (
+                      <span className="basis-full rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:order-last">
+                        {s.section_key === "hero_intro"
+                          ? "ഈ box പഴയ മുകളിലെ banner-ന്റേതാണ്, ഇത് വെബ്സൈറ്റിൽ കാണിക്കില്ല. മുകളിലെ വലിയ ഫോട്ടോയിലെ എഴുത്ത് മാറ്റാൻ Page Layout → Big photo section (top) തുറക്കുക."
+                          : "ഈ എഴുത്ത് Page Layout → Our story-യിൽ ഒന്നും എഴുതാത്തപ്പോൾ മാത്രം അവിടെ കാണിക്കും."}
+                      </span>
+                    )}
                     <div className="flex items-center gap-2">
                       <Switch checked={s.is_visible} onCheckedChange={(v) => updateSectionField(s.id, { is_visible: v })} id={`secvis-${s.id}`} />
                       <Label htmlFor={`secvis-${s.id}`} className="text-xs flex items-center gap-1">
@@ -634,7 +756,7 @@ const AdminHomePage = () => {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label className="text-xs">Brand tagline</Label>
+                <Label className="text-xs">Brand tagline <span className="font-normal text-muted-foreground">(used on product share cards / PDFs)</span></Label>
                 <Input value={settings.brand_tagline} onChange={(e) => setSettings({ ...settings, brand_tagline: e.target.value })} />
               </div>
               <div>
@@ -655,7 +777,7 @@ const AdminHomePage = () => {
                   <Input value={settings.contact_email ?? ""} onChange={(e) => setSettings({ ...settings, contact_email: e.target.value })} />
                 </div>
                 <div>
-                  <Label className="text-xs">Managing partner</Label>
+                  <Label className="text-xs">Managing partner <span className="font-normal text-muted-foreground">(for records — not shown on the website)</span></Label>
                   <Input value={settings.managing_partner ?? ""} onChange={(e) => setSettings({ ...settings, managing_partner: e.target.value })} />
                 </div>
               </div>
@@ -681,7 +803,7 @@ const AdminHomePage = () => {
               </div>
               <div className="flex justify-end">
                 <Button onClick={saveSettings} disabled={saving}>
-                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save changes
+                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save now
                 </Button>
               </div>
             </CardContent>
@@ -708,7 +830,7 @@ const AdminHomePage = () => {
               </div>
               <div className="flex justify-end">
                 <Button onClick={saveSettings} disabled={saving}>
-                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save changes
+                  {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save now
                 </Button>
               </div>
             </CardContent>

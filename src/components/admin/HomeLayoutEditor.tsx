@@ -89,9 +89,11 @@ export function HomeLayoutEditor() {
       const { data: cur, error: readErr } = await db.from("homepage_sections").select("id").eq("section_key", HOME_LAYOUT_KEY).maybeSingle();
       if (readErr) throw readErr;
       const res = cur?.id
-        ? await db.from("homepage_sections").update({ body }).eq("id", cur.id)
-        : await db.from("homepage_sections").insert({ section_key: HOME_LAYOUT_KEY, body, is_visible: false, display_order: 9997, title: "Home page layout (system — do not edit)" });
+        ? await db.from("homepage_sections").update({ body }).eq("id", cur.id).select("id")
+        : await db.from("homepage_sections").insert({ section_key: HOME_LAYOUT_KEY, body, is_visible: false, display_order: 9997, title: "Home page layout (system — do not edit)" }).select("id");
       if (res.error) throw res.error;
+      // A blocked save returns no error but no row either — never show "Saved" then.
+      if (!res.data?.length) throw new Error("Not saved — please log in again as admin.");
       await loadHomeLayoutBody(true);
       setSaved(JSON.stringify(current) === JSON.stringify(clean) ? body : JSON.stringify(current));
       setSavedAt(new Date());
