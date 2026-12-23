@@ -9,6 +9,8 @@ import { Loader2, MessageCircle, Search, Phone, Send, ShieldCheck, RefreshCw, Ar
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
+import { WhatsAppMedia } from "@/components/admin/WhatsAppMedia";
+import { chatContent, chatPreview, dayLabel } from "@/lib/whatsappChat";
 
 type Message = {
   id: number;
@@ -17,11 +19,17 @@ type Message = {
   direction: "incoming" | "outgoing";
   message_text: string;
   created_at: string;
+  media_type?: string | null;
+  media_mime?: string | null;
+  media_name?: string | null;
+  media_path?: string | null;
 };
+const MESSAGE_COLUMNS = "id,phone,customer_name,direction,message_text,created_at,media_type,media_mime,media_name,media_path";
 
 type ConvMeta = {
   id: string;
   contact_id: string;
+  customer_name: string | null;
   assigned_to: string | null;
   status: string;
   last_inbound_at: string | null;
@@ -107,7 +115,7 @@ const InboxPage = () => {
   const loadMeta = async () => {
     const { data } = await (supabase as any)
       .from("chat_conversations")
-      .select("id,contact_id,assigned_to,status,last_inbound_at,last_outbound_at,ai_paused_until")
+      .select("id,contact_id,customer_name,assigned_to,status,last_inbound_at,last_outbound_at,ai_paused_until")
       .eq("channel", "whatsapp");
     if (data) setMeta(Object.fromEntries((data as ConvMeta[]).map((c) => [c.contact_id, c])));
   };
@@ -167,15 +175,22 @@ const InboxPage = () => {
     toast({ title: "Showroom visit booked", description: new Date(visitAt).toLocaleString("en-IN") });
   };
 
+  const mergeMessages = (rows: Message[]) =>
+    setMessages((prev) => {
+      const byId = new Map(prev.map((m) => [m.id, m]));
+      for (const m of rows) byId.set(m.id, m);
+      return [...byId.values()].sort((a, b) => a.id - b.id);
+    });
+
   const load = async () => {
     setLoading(true);
     const { data, error } = await (supabase as any)
       .from("whatsapp_messages")
-      .select("id,phone,customer_name,direction,message_text,created_at")
+      .select(MESSAGE_COLUMNS)
       .order("created_at", { ascending: false })
       .limit(1000);
     // The server returns at most 1000 rows, so take the newest ones.
-    if (!error && data) setMessages((data as Message[]).reverse());
+    if (!error && data) mergeMessages(data as Message[]);
     setLoading(false);
   };
 
@@ -207,10 +222,15 @@ const InboxPage = () => {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "whatsapp_messages" },
         (payload) => {
-          const row = payload.new as Message;
-          setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+          mergeMessages([payload.new as Message]);
           void loadMeta();
         },
+      )
+      // A customer's photo or voice note is saved shortly after its message arrives.
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "whatsapp_messages" },
+        (payload) => mergeMessages([payload.new as Message]),
       )
       .subscribe();
     return () => {
@@ -235,13 +255,47 @@ const InboxPage = () => {
       list.push({
         phone,
         customer_name: name,
-        lastMessage: last.message_text,
+        lastMessage: chatPreview(last.message_text, last.media_type),
         lastAt: last.created_at,
         messages: sorted,
       });
     }
+    // Older customers whose messages are outside the first load; opening one loads the chat.
+    for (const m of Object.values(meta)) {
+      if (byPhone.has(m.contact_id)) continue;
+      const lastAt = [m.last_inbound_at, m.last_outbound_at].filter(Boolean).sort().pop();
+      if (lastAt) list.push({ phone: m.contact_id, customer_name: m.customer_name, lastMessage: "", lastAt, messages: [] });
+    }
     return list.sort((a, b) => +new Date(b.lastAt) - +new Date(a.lastAt));
-  }, [messages]);
+  }, [messages, meta]);
+
+  // Opening a chat loads that customer's whole history, however old.
+  useEffect(() => {
+    if (!selectedPhone) return;
+    let live = true;
+    void (async () => {
+      const rows: Message[] = [];
+      for (let from = 0; from < 5000; from += 1000) {
+        const { data, error } = await (supabase as any)
+          .from("whatsapp_messages")
+          .select(MESSAGE_COLUMNS)
+          .eq("phone", selectedPhone)
+          .order("id", { ascending: false })
+          .range(from, from + 999);
+        if (!live) return;
+        if (error) {
+          toast({ title: "Full chat could not be loaded", description: error.message, variant: "destructive" });
+          break;
+        }
+        rows.push(...(data as Message[]));
+        if (data.length < 1000) break;
+      }
+      if (rows.length) mergeMessages(rows);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [selectedPhone]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -311,9 +365,7 @@ const InboxPage = () => {
         });
       }
       if (data.message) {
-        setMessages((prev) =>
-          prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message as Message],
-        );
+        mergeMessages([data.message as Message]);
       }
       toast({
         title: "WhatsApp reply sent",
@@ -557,35 +609,58 @@ const InboxPage = () => {
                     </Button>
                   </span>
                 </div>
-                <div ref={threadRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4">
-                  {active.messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={cn(
-                        "flex",
-                        m.direction === "outgoing" ? "justify-end" : "justify-start",
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          "max-w-[80%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm",
-                          m.direction === "outgoing"
-                            ? "bg-[#0E5C66] text-white"
-                            : "bg-muted",
+                <div
+                  ref={threadRef}
+                  onLoadCapture={() => {
+                    const box = threadRef.current;
+                    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 700) box.scrollTop = box.scrollHeight;
+                  }}
+                  className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4">
+                  {active.messages.map((m, i) => {
+                    const c = chatContent(m.message_text, m.media_type);
+                    const day = dayLabel(m.created_at);
+                    const newDay = i === 0 || dayLabel(active.messages[i - 1].created_at) !== day;
+                    const out = m.direction === "outgoing";
+                    return (
+                      <div key={m.id} className="space-y-2">
+                        {newDay && (
+                          <p className="py-1 text-center text-xs">
+                            <span className="rounded-full bg-muted px-3 py-1 text-muted-foreground">{day}</span>
+                          </p>
                         )}
-                      >
-                        {m.message_text}
-                        <div
-                          className={cn(
-                            "mt-1 text-[10px] opacity-70",
-                            m.direction === "outgoing" ? "text-white" : "text-muted-foreground",
-                          )}
-                        >
-                          {formatTime(m.created_at)}
+                        <div className={cn("flex", out ? "justify-end" : "justify-start")}>
+                          <div
+                            className={cn(
+                              "max-w-[80%] space-y-2 whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm",
+                              out ? "bg-[#0E5C66] text-white" : "bg-muted",
+                            )}
+                          >
+                            {m.media_path ? (
+                              <WhatsAppMedia path={m.media_path} type={m.media_type ?? null} mime={m.media_mime ?? null} name={m.media_name ?? null} />
+                            ) : (
+                              c.missing && (
+                                <p className="italic opacity-80">
+                                  {c.missing}
+                                  {Date.now() - new Date(m.created_at).getTime() < 5 * 60 * 1000 && m.media_type
+                                    ? " · save ചെയ്യുന്നു…"
+                                    : " · സൂക്ഷിച്ചിട്ടില്ല"}
+                                </p>
+                              )
+                            )}
+                            {c.text && <p>{c.text}</p>}
+                            {c.photos.map((u) => (
+                              <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="block">
+                                <img src={u} alt="Sent product" loading="lazy" className="max-h-60 max-w-full rounded-lg object-contain" />
+                              </a>
+                            ))}
+                            <div className={cn("text-[10px] opacity-70", out ? "text-white" : "text-muted-foreground")}>
+                              {formatTime(m.created_at)}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                   {windowClosed && (
