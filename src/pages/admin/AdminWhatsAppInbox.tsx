@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { OfficeStaffOnly } from "@/components/admin/OfficeStaffOnly";
 import { Input } from "@/components/ui/input";
-import { Loader2, MessageCircle, Search, Phone, Send, ShieldCheck, RefreshCw, AlertTriangle, CheckCircle2, UserPlus, CalendarPlus, Clock } from "lucide-react";
+import { Loader2, MessageCircle, Search, Phone, Send, ShieldCheck, RefreshCw, ArrowLeft, AlertTriangle, CheckCircle2, UserPlus, CalendarPlus, Clock } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
@@ -82,6 +82,8 @@ const InboxPage = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [q, setQ] = useState("");
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  // Phones show either the list or one full-screen chat, never both stacked.
+  const [chatOpen, setChatOpen] = useState(false);
   const navigate = useNavigate();
   // Open the Leads page with this chat pre-filled (it reuses an existing open lead for the same number).
   const makeLead = (c: { phone: string; customer_name: string | null; messages: Message[] }) => {
@@ -93,7 +95,7 @@ const InboxPage = () => {
   const [sending, setSending] = useState(false);
   const [healthLoading, setHealthLoading] = useState(true);
   const [health, setHealth] = useState<any>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const [meta, setMeta] = useState<Record<string, ConvMeta>>({});
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -271,8 +273,19 @@ const InboxPage = () => {
   const windowClosed = !!active && (!lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 3600 * 1000);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active?.messages.length]);
+    const box = threadRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [active?.phone, active?.messages.length, chatOpen]);
+
+  // Keep the page behind the full-screen chat from scrolling on phones.
+  useEffect(() => {
+    if (!chatOpen || !window.matchMedia("(max-width: 767px)").matches) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, [chatOpen]);
 
   const sendReply = async () => {
     const text = reply.trim();
@@ -421,7 +434,11 @@ const InboxPage = () => {
               {filtered.map((c) => (
                 <button
                   key={c.phone}
-                  onClick={() => setSelectedPhone(c.phone)}
+                  onClick={() => {
+                    if (c.phone !== selectedPhone) setReply("");
+                    setSelectedPhone(c.phone);
+                    setChatOpen(true);
+                  }}
                   className={cn(
                     "flex w-full flex-col gap-0.5 border-b px-3 py-3 text-left transition-colors hover:bg-muted/60",
                     selectedPhone === c.phone && "bg-muted",
@@ -454,12 +471,27 @@ const InboxPage = () => {
           </div>
 
           {/* Conversation thread */}
-          <div className="flex flex-col rounded-lg border bg-card md:overflow-hidden">
+          <div
+            className={cn(
+              "flex-col bg-card md:static md:z-auto md:flex md:h-auto md:overflow-hidden md:rounded-lg md:border",
+              chatOpen ? "fixed inset-x-0 top-0 z-50 flex h-[100dvh]" : "hidden",
+            )}
+          >
             {active ? (
               <>
-                <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-                  <div>
-                    <p className="font-medium">{active.customer_name || active.phone}</p>
+                <div className="flex items-center gap-2 border-b px-2 py-2 md:px-4 md:py-3">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-11 w-11 shrink-0 md:hidden"
+                    onClick={() => setChatOpen(false)}
+                    aria-label="Back to chats"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </Button>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{active.customer_name || active.phone}</p>
                     <a
                       href={`tel:${active.phone}`}
                       className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary"
@@ -471,7 +503,7 @@ const InboxPage = () => {
                     <UserPlus className="mr-1.5 h-4 w-4" /> Lead ആക്കുക
                   </Button>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2 text-xs">
+                <div className="flex items-center gap-2 overflow-x-auto border-b bg-muted/30 px-4 py-2 text-xs md:flex-wrap [&>*]:shrink-0">
                   <label className="flex items-center gap-1">
                     Assign
                     <select
@@ -507,7 +539,7 @@ const InboxPage = () => {
                         AI paused till {formatTime(meta[active.phone]!.ai_paused_until!)}
                       </span>
                     )}
-                  <span className="ml-auto flex flex-wrap items-center gap-1">
+                  <span className="flex items-center gap-1 md:ml-auto md:flex-wrap">
                     <input
                       type="datetime-local"
                       value={visitAt}
@@ -525,7 +557,7 @@ const InboxPage = () => {
                     </Button>
                   </span>
                 </div>
-                <div className="flex-1 space-y-2 overflow-y-auto p-4">
+                <div ref={threadRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4">
                   {active.messages.map((m) => (
                     <div
                       key={m.id}
@@ -554,9 +586,8 @@ const InboxPage = () => {
                       </div>
                     </div>
                   ))}
-                  <div ref={bottomRef} />
                 </div>
-                <div className="border-t bg-background p-3">
+                <div className="shrink-0 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                   {windowClosed && (
                     <p className="mb-2 rounded-lg bg-amber-100 px-3 py-2 text-xs text-amber-900">
                       Customer-ന്റെ അവസാന message കഴിഞ്ഞ് 24 മണിക്കൂർ കഴിഞ്ഞു. ഇവിടെ നിന്ന് reply പോകില്ല,{" "}
@@ -576,7 +607,7 @@ const InboxPage = () => {
                       placeholder="Type a WhatsApp reply…"
                       rows={2}
                       maxLength={4096}
-                      className="min-h-[52px] flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-h-[52px] flex-1 resize-none rounded-xl border border-input bg-background px-3 py-2 text-base outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
                     />
                     <button
                       type="button"
@@ -595,8 +626,11 @@ const InboxPage = () => {
                 </div>
               </>
             ) : (
-              <div className="flex flex-1 items-center justify-center text-muted-foreground">
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
                 Select a conversation
+                <Button type="button" variant="outline" className="md:hidden" onClick={() => setChatOpen(false)}>
+                  <ArrowLeft className="mr-1.5 h-4 w-4" /> Back to chats
+                </Button>
               </div>
             )}
           </div>
