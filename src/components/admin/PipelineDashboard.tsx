@@ -5,6 +5,7 @@ import { journeyStep } from "@/components/admin/QuotationJourney";
 import { leadSourceLabel } from "@/lib/leadSource";
 import { HUBS, ROUTES, nodeById, type NodeId, type PipelineRoute, type RouteKey } from "@/lib/pipelineRoutes";
 import { cn } from "@/lib/utils";
+import { SectionErrorBoundary } from "@/components/AppErrorBoundary";
 import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
 
 type Item = { id: string; label: string; sub?: string; to: string };
@@ -153,7 +154,7 @@ export function SimpleMap({ live, isOn, renderRoute }: { live: PipelineLive; isO
               );
             })}
           </div>
-          {open && row.ids.includes(open) && <StageDetail id={open} live={live} renderRoute={renderRoute} />}
+          {open && row.ids.includes(open) && <SectionErrorBoundary resetKey={open}><StageDetail id={open} live={live} renderRoute={renderRoute} /></SectionErrorBoundary>}
           {row.arrow && (
             <div className="flex items-center gap-2 py-1.5 pl-4">
               <ArrowDown className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />

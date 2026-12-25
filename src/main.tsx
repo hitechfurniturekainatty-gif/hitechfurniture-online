@@ -22,7 +22,7 @@ initSessionTimeout();
 // Force a one-shot hard reload so the browser fetches the new index.html.
 const RELOAD_FLAG = "__chunk_reload_done__";
 const isStaleChunkError = (msg: string) =>
-  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|not a valid JavaScript MIME type|Unable to preload CSS|Failed to load module script/i.test(
     msg,
   );
 const handleStaleChunk = (msg: string) => {

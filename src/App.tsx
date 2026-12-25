@@ -1,4 +1,5 @@
 import { trackPageView, installContactTracking } from "@/lib/track";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { captureAttribution } from "@/lib/attribution";
 import { pageLoaders } from "@/lib/routePreload";
 import { RouteIntentPreloader } from "@/components/RouteIntentPreloader";
@@ -138,6 +139,7 @@ const App = () => (
         <IdleLogout />
         <GlobalNotesWindow />
         <EnquiryForm />
+        <AppErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/" element={<Index />} />
@@ -236,6 +238,7 @@ const App = () => (
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </AppErrorBoundary>
       </BrowserRouter>
     </TooltipProvider></AuthProvider>
   </QueryClientProvider>

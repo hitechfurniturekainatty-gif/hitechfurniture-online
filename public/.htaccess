@@ -54,6 +54,12 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
+  # An old build file that no longer exists (the page was open during a deploy):
+  # answer 404, never index.html. Safari otherwise gets HTML where it expects a
+  # script, the page goes blank and the app cannot reload itself.
+  RewriteCond %{REQUEST_URI} ^/assets/
+  RewriteRule ^ - [R=404,L]
+
   # Send everything else to index.html so React Router can handle it
   RewriteRule ^ index.html [L]
 </IfModule>
