@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Lock, Map as MapIcon, PenLine, Plus, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Lock, Map as MapIcon, PenLine, Plus, Trash2, X } from "lucide-react";
 import { NODES, ROUTES, SOURCES_NOTE, edgeLabelAt, edgePath, nodeById, usePipelineRoutes, type NodeId, type PipelineRoute } from "@/lib/pipelineRoutes";
 import { cn } from "@/lib/utils";
 import { SimpleMap, WaitingAndActivity, usePipelineLive } from "@/components/admin/PipelineDashboard";
@@ -66,7 +66,6 @@ export default function AdminPipelineMap() {
   const step = selNode ? A_TO_Z.indexOf(selNode) : -1;
   const outOn = node ? ROUTES.filter((r) => r.from === node.id && isOn(r.key)) : [];
   const outOff = node ? ROUTES.filter((r) => r.from === node.id && !isOn(r.key)) : [];
-  const incomingFrom = useMemo(() => (node ? ROUTES.filter((r) => r.to === node.id && isOn(r.key)).map((r) => r.from).filter((f, i, a) => a.indexOf(f) === i) : []), [node, isOn]);
   useEffect(() => { if (selNode && !total) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [selNode, total]);
   useEffect(() => { if (drawn) drawRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [drawn]);
 
@@ -208,13 +207,7 @@ export default function AdminPipelineMap() {
 
           {!total && node && (
             <div ref={panelRef} className="scroll-mt-20 space-y-3">
-              {incomingFrom.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
-                  <span className="text-muted-foreground">ഇങ്ങോട്ട് വരുന്നത്:</span>
-                  {incomingFrom.map((f) => <button key={f} type="button" onClick={() => pickNode(f)} className="min-h-[36px] rounded-full border bg-background px-3 py-1 font-medium hover:bg-muted">{nodeById(f).title}</button>)}
-                </div>
-              )}
-              {incomingFrom.length > 0 && <ArrowDown className="mx-auto h-5 w-5 text-muted-foreground" aria-hidden />}
+              <FocusMap sel={node.id} isOn={isOn} counts={counts} onPick={pickNode} />
               <div className="space-y-3 rounded-2xl border-2 border-primary bg-card p-4 shadow-sm">
                 <div className="flex items-start gap-3">
                   {node.num && <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{code(node.id)}</span>}
@@ -226,7 +219,6 @@ export default function AdminPipelineMap() {
                 {node.id === "lead" && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground"><Lock className="mr-1 inline h-3 w-3" />{SOURCES_NOTE}</p>}
                 {node.screen && <Button asChild size="sm" variant="secondary" className="h-10"><Link to={node.screen.to}>{node.screen.label} തുറക്കുക<ArrowRight className="ml-1 h-4 w-4" /></Link></Button>}
               </div>
-              <ArrowDown className="mx-auto h-5 w-5 text-muted-foreground" aria-hidden />
               <div className="space-y-2 rounded-2xl border bg-card p-3">
                 <p className="text-xs font-semibold uppercase text-muted-foreground">ഇവിടെ നിന്ന് പോകുന്ന വഴികൾ</p>
                 {outOn.map((r) => row(r, () => pickNode(r.to)))}
@@ -364,6 +356,61 @@ function RouteRow({ r, on, admin, onPick, onToggle, pending, busy, onConfirm, on
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The same lines and arrows as the Total map, cut down to one stage: its own routes and the stages they touch. */
+function FocusMap({ sel, isOn, counts, onPick }: { sel: NodeId; isOn: (k: PipelineRoute["key"]) => boolean; counts: Partial<Record<NodeId, number>>; onPick: (id: NodeId) => void }) {
+  const routes = ROUTES.filter((r) => r.from === sel || r.to === sel);
+  const ids = new Set<NodeId>([sel, ...routes.flatMap((r) => [r.from, r.to])]);
+  const nodes = NODES.filter((n) => ids.has(n.id));
+  const top = Math.min(...nodes.map((n) => n.y - n.h / 2)) - 22;
+  const bottom = Math.max(...nodes.map((n) => n.y + n.h / 2)) + 14;
+  return (
+    <div className="rounded-2xl border bg-card p-2">
+      <svg viewBox={`0 ${top} 360 ${bottom - top}`} className="mx-auto block h-auto w-full max-w-md select-none" role="img" aria-label={`${nodeById(sel).title}: വഴികൾ`}>
+        <defs>
+          <marker id="fah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#c2410c" /></marker>
+          <marker id="fahin" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#7a4a24" /></marker>
+          <marker id="fahoff" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b8a99a" /></marker>
+        </defs>
+        {sel === "lead" && <path d={`M180 ${top + 4} L180 10`} stroke="#7a4a24" strokeWidth="1.6" markerEnd="url(#fahin)" />}
+        {routes.map((r) => {
+          const on = isOn(r.key);
+          const out = r.from === sel;
+          const [lx, ly] = edgeLabelAt(r);
+          const color = !on ? "#b8a99a" : out ? "#c2410c" : "#7a4a24";
+          return (
+            <g key={r.key}>
+              <path d={edgePath(r)} fill="none" stroke={color} strokeWidth={out ? 2.4 : 1.6} strokeDasharray={on ? undefined : "4 4"} markerEnd={`url(#${!on ? "fahoff" : out ? "fah" : "fahin"})`} />
+              {(r.label || !on) && <text x={lx} y={ly} textAnchor="middle" fontSize="9.5" fill={!on ? "#9a8a7a" : out ? "#c2410c" : "#5a2d0c"} stroke="#fff" strokeWidth="3" paintOrder="stroke" fontWeight={out ? 700 : 500}>{on ? r.label : `✕ ${r.label || "off"}`}</text>}
+            </g>
+          );
+        })}
+        {nodes.map((n) => {
+          const me = n.id === sel;
+          return (
+            <g key={n.id} onClick={() => !me && onPick(n.id)} className={me ? undefined : "cursor-pointer"}>
+              <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx="10" fill={me ? "#fff1e6" : n.side ? "#faf6f1" : "#ffffff"} stroke={me ? "#c2410c" : n.side ? "#d9c3a8" : "#7a4a24"} strokeWidth={me ? 2.6 : 1.3} />
+              {counts[n.id] ? <g><rect x={n.x + n.w / 2 - 24} y={n.y - n.h / 2 - 8} width="26" height="15" rx="7.5" fill="#0f766e" /><text x={n.x + n.w / 2 - 11} y={n.y - n.h / 2 + 3} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">{counts[n.id]}</text></g> : null}
+              {n.num && <g><circle cx={n.x - n.w / 2 + 2} cy={n.y - n.h / 2 + 2} r="9" fill={me ? "#c2410c" : "#5a2d0c"} /><text x={n.x - n.w / 2 + 2} y={n.y - n.h / 2 + 5.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">{n.num}</text></g>}
+              <foreignObject x={n.x - n.w / 2 + 4} y={n.y - n.h / 2 + 2} width={n.w - 8} height={n.h - 4} style={{ pointerEvents: "none" }}>
+                <div className="flex h-full flex-col items-center justify-center text-center leading-tight" style={{ fontSize: 0 }}>
+                  <span style={{ fontSize: n.side ? 10.5 : 12, fontWeight: 700, color: "#3b1d08" }}>{n.title}</span>
+                  <span style={{ fontSize: n.side ? 8.5 : 9, color: "#7a6250" }}>{n.ml}</span>
+                </div>
+              </foreignObject>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-1 flex flex-wrap justify-center gap-3 text-[11px] text-muted-foreground">
+        <span><span className="mr-1 inline-block h-0.5 w-5 bg-[#c2410c] align-middle" />ഇവിടെ നിന്ന് പോകുന്നത്</span>
+        <span><span className="mr-1 inline-block h-0.5 w-5 bg-[#7a4a24] align-middle" />ഇങ്ങോട്ട് വരുന്നത്</span>
+        <span><span className="mr-1 inline-block w-5 border-t-2 border-dashed border-[#b8a99a] align-middle" />off</span>
+      </div>
+      <p className="mt-1 text-center text-[11px] text-muted-foreground">മറ്റൊരു stage-ൽ തൊട്ടാൽ അതിലേക്ക് പോകാം</p>
     </div>
   );
 }
