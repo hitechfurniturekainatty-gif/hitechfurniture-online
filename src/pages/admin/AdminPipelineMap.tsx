@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, Lock, Plus, Play, Trash2, Undo2 } from "lucide-react";
 import { NODES, ROUTES, SOURCES_NOTE, edgeLabelAt, edgePath, nodeById, usePipelineRoutes, type NodeId, type PipelineRoute, type RouteKey } from "@/lib/pipelineRoutes";
 import { cn } from "@/lib/utils";
+import { journeyStep } from "@/components/admin/QuotationJourney";
 
 const A_TO_Z: NodeId[] = ["lead", "check", "quote", "order", "shop", "creditor", "billing", "delivery", "done"];
 type Event = { id: string; route_key: string; enabled: boolean; changed_at: string };
@@ -24,6 +25,43 @@ export default function AdminPipelineMap() {
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState<Event[]>([]);
   const [adding, setAdding] = useState(false);
+  const [counts, setCounts] = useState<Partial<Record<NodeId, number>>>({});
+  const [audit, setAudit] = useState<{ unknown_keys: string[]; unused_switches: string[] } | null>(null);
+
+  // Live counts, worked out with the same rules the app uses (Quotation progress bar, lead status, check round calls).
+  const loadCounts = async () => {
+    const db = supabase as any;
+    const [qs, ls] = await Promise.all([
+      db.from("quotations").select("id,status,commercial_status,pipeline_stage,confirmed_at,delivered_at,document_type").is("deleted_at", null).neq("commercial_status", "lead").limit(5000),
+      db.from("sales_leads").select("id,status,converted_quotation_id,duplicate_of").is("deleted_at", null).limit(5000),
+    ]);
+    if (qs.error || ls.error) return;
+    const c: Partial<Record<NodeId, number>> = {};
+    const add = (k: NodeId) => { c[k] = (c[k] ?? 0) + 1; };
+    const monthAgo = Date.now() - 30 * 864e5;
+    for (const q of qs.data ?? []) {
+      if ((q.document_type ?? "quotation") === "po") continue;
+      const st = String(q.status ?? "").toLowerCase();
+      if (st === "rejected") { add("rejected"); continue; }
+      const j = journeyStep(q);
+      if (st === "delivered" || j >= 6) { if (q.delivered_at && new Date(q.delivered_at).getTime() >= monthAgo) add("done"); continue; }
+      add((["quote", "order", "creditor", "billing", "delivery"] as NodeId[])[Math.max(0, j - 1)] ?? "quote");
+    }
+    const open = (ls.data ?? []).filter((l: any) => !l.duplicate_of && !l.converted_quotation_id && ["pending", "contacted"].includes(l.status));
+    (ls.data ?? []).filter((l: any) => !l.duplicate_of && ["lost", "cancelled"].includes(l.status)).forEach(() => add("lost"));
+    let checked = new Set<string>();
+    if (open.length) {
+      const f = await db.from("sales_lead_followups").select("lead_id").in("lead_id", open.map((l: any) => l.id)).in("outcome", ["interested", "showroom_visit", "quotation_requested"]);
+      if (!f.error) checked = new Set((f.data ?? []).map((x: any) => x.lead_id));
+    }
+    for (const l of open) add(checked.has(l.id) ? "check" : "lead");
+    setCounts(c);
+  };
+  const loadAudit = async () => {
+    const r = await (supabase as any).rpc("pipeline_map_audit");
+    if (!r.error) setAudit(r.data);
+  };
+  useEffect(() => { void loadCounts(); void loadAudit(); }, []);
 
   const loadEvents = async () => {
     const r = await (supabase as any).from("pipeline_route_events").select("id,route_key,enabled,changed_at").order("changed_at", { ascending: false }).limit(10);
@@ -65,6 +103,9 @@ export default function AdminPipelineMap() {
           <h1 className="font-display text-2xl">Pipeline map · വഴികൾ</h1>
           <p className="text-sm text-muted-foreground">Lead മുതൽ delivery വരെ ഒരു order പോകുന്ന വഴി. ഒരു box-ൽ തൊട്ടാൽ ആ stage, ഒരു arrow-ൽ തൊട്ടാൽ ആ വഴി.{isAdmin ? " Arrow മാറ്റിയാൽ app-ൽ ആ വഴി off ആകും, തിരിച്ച് ചേർത്താൽ on ആകും." : ""}</p>
         </div>
+        {audit && (audit.unknown_keys.length > 0 || audit.unused_switches.length > 0) && (
+          <p role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">⚠ Map app-മായി ഒത്തുപോകുന്നില്ല: {[...audit.unknown_keys.map((k) => `map-ൽ ഇല്ലാത്ത വഴി "${k}"`), ...audit.unused_switches.map((k) => `ഒരു function-ഉം ഉപയോഗിക്കാത്ത arrow "${k}"`)].join(", ")}. Claude-നോട് പറയുക.</p>
+        )}
         {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">Pipeline map load ആയില്ല: {error.message}</p>}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -118,6 +159,7 @@ export default function AdminPipelineMap() {
               return (
                 <g key={n.id} onClick={() => pickNode(n.id)} className="cursor-pointer">
                   <rect x={n.x - n.w / 2} y={n.y - n.h / 2} width={n.w} height={n.h} rx="10" fill={sel ? "#fff1e6" : n.side ? "#faf6f1" : "#ffffff"} stroke={sel ? "#c2410c" : n.side ? "#d9c3a8" : "#7a4a24"} strokeWidth={sel ? 2.4 : 1.3} />
+                  {counts[n.id] ? <g><rect x={n.x + n.w / 2 - 24} y={n.y - n.h / 2 - 8} width="26" height="15" rx="7.5" fill="#0f766e" /><text x={n.x + n.w / 2 - 11} y={n.y - n.h / 2 + 3} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">{counts[n.id]}</text></g> : null}
                   {n.num && <g><circle cx={n.x - n.w / 2 + 2} cy={n.y - n.h / 2 + 2} r="9" fill={sel ? "#c2410c" : "#5a2d0c"} /><text x={n.x - n.w / 2 + 2} y={n.y - n.h / 2 + 5.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">{n.num}</text></g>}
                   <foreignObject x={n.x - n.w / 2 + 4} y={n.y - n.h / 2 + 2} width={n.w - 8} height={n.h - 4}>
                     <div className="flex h-full flex-col items-center justify-center text-center leading-tight" style={{ fontSize: 0 }}>
@@ -133,6 +175,7 @@ export default function AdminPipelineMap() {
             <span><span className="mr-1 inline-block h-0.5 w-5 bg-[#7a4a24] align-middle" />on</span>
             <span><span className="mr-1 inline-block w-5 border-t-2 border-dashed border-[#b8a99a] align-middle" />മാറ്റിയത് (off)</span>
             <span><Lock className="mr-0.5 inline h-3 w-3" />മാറ്റാൻ പറ്റാത്തത്</span>
+            <span><span className="mr-1 inline-block rounded-full bg-[#0f766e] px-1.5 text-[10px] font-bold text-white">3</span>ഇപ്പോൾ ആ stage-ൽ</span>
           </div>
         </div>
 
@@ -144,6 +187,7 @@ export default function AdminPipelineMap() {
               {step >= 0 && <span className="ml-auto text-xs text-muted-foreground">{step + 1} / {A_TO_Z.length}</span>}
             </div>
             <p className="text-sm">{node.what}</p>
+            {counts[node.id] ? <p className="text-sm font-medium text-[#0f766e]">ഇപ്പോൾ ഈ stage-ൽ: {counts[node.id]}{node.id === "done" ? " (കഴിഞ്ഞ 30 ദിവസം)" : ""}</p> : null}
             {node.id === "lead" && <p className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground"><Lock className="mr-1 inline h-3 w-3" />{SOURCES_NOTE}</p>}
             {node.screen && <Button asChild size="sm" variant="secondary"><Link to={node.screen.to}>{node.screen.label} തുറക്കുക<ArrowRight className="ml-1 h-4 w-4" /></Link></Button>}
             <div className="space-y-2">
