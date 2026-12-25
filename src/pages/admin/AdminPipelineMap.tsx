@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, Lock, Plus, Play, Trash2, Undo2 } from "lucide-react";
 import { NODES, ROUTES, SOURCES_NOTE, edgeLabelAt, edgePath, nodeById, usePipelineRoutes, type NodeId, type PipelineRoute, type RouteKey } from "@/lib/pipelineRoutes";
 import { cn } from "@/lib/utils";
-import { journeyStep } from "@/components/admin/QuotationJourney";
+import { PipelineDashboard, usePipelineLive } from "@/components/admin/PipelineDashboard";
 
 const A_TO_Z: NodeId[] = ["lead", "check", "quote", "order", "shop", "creditor", "billing", "delivery", "done"];
 type Event = { id: string; route_key: string; enabled: boolean; changed_at: string };
@@ -25,43 +25,15 @@ export default function AdminPipelineMap() {
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState<Event[]>([]);
   const [adding, setAdding] = useState(false);
-  const [counts, setCounts] = useState<Partial<Record<NodeId, number>>>({});
+  const live = usePipelineLive();
+  const counts = live.counts;
+  const [view, setView] = useState<"dashboard" | "flow">("dashboard");
   const [audit, setAudit] = useState<{ unknown_keys: string[]; unused_switches: string[] } | null>(null);
-
-  // Live counts, worked out with the same rules the app uses (Quotation progress bar, lead status, check round calls).
-  const loadCounts = async () => {
-    const db = supabase as any;
-    const [qs, ls] = await Promise.all([
-      db.from("quotations").select("id,status,commercial_status,pipeline_stage,confirmed_at,delivered_at,document_type").is("deleted_at", null).neq("commercial_status", "lead").limit(5000),
-      db.from("sales_leads").select("id,status,converted_quotation_id,duplicate_of").is("deleted_at", null).limit(5000),
-    ]);
-    if (qs.error || ls.error) return;
-    const c: Partial<Record<NodeId, number>> = {};
-    const add = (k: NodeId) => { c[k] = (c[k] ?? 0) + 1; };
-    const monthAgo = Date.now() - 30 * 864e5;
-    for (const q of qs.data ?? []) {
-      if ((q.document_type ?? "quotation") === "po") continue;
-      const st = String(q.status ?? "").toLowerCase();
-      if (st === "rejected") { add("rejected"); continue; }
-      const j = journeyStep(q);
-      if (st === "delivered" || j >= 6) { if (q.delivered_at && new Date(q.delivered_at).getTime() >= monthAgo) add("done"); continue; }
-      add((["quote", "order", "creditor", "billing", "delivery"] as NodeId[])[Math.max(0, j - 1)] ?? "quote");
-    }
-    const open = (ls.data ?? []).filter((l: any) => !l.duplicate_of && !l.converted_quotation_id && ["pending", "contacted"].includes(l.status));
-    (ls.data ?? []).filter((l: any) => !l.duplicate_of && ["lost", "cancelled"].includes(l.status)).forEach(() => add("lost"));
-    let checked = new Set<string>();
-    if (open.length) {
-      const f = await db.from("sales_lead_followups").select("lead_id").in("lead_id", open.map((l: any) => l.id)).in("outcome", ["interested", "showroom_visit", "quotation_requested"]);
-      if (!f.error) checked = new Set((f.data ?? []).map((x: any) => x.lead_id));
-    }
-    for (const l of open) add(checked.has(l.id) ? "check" : "lead");
-    setCounts(c);
-  };
   const loadAudit = async () => {
     const r = await (supabase as any).rpc("pipeline_map_audit");
     if (!r.error) setAudit(r.data);
   };
-  useEffect(() => { void loadCounts(); void loadAudit(); }, []);
+  useEffect(() => { void loadAudit(); }, []);
 
   const loadEvents = async () => {
     const r = await (supabase as any).from("pipeline_route_events").select("id,route_key,enabled,changed_at").order("changed_at", { ascending: false }).limit(10);
@@ -108,6 +80,11 @@ export default function AdminPipelineMap() {
         )}
         {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">Pipeline map load ആയില്ല: {error.message}</p>}
 
+        <div className="flex gap-1 rounded-lg bg-muted p-1" role="tablist">
+          {([["dashboard", "Dashboard"], ["flow", "Flow chart"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("flex-1 rounded-md px-3 py-2 text-sm font-medium", view === k ? "bg-background shadow-sm" : "text-muted-foreground")}>{l}</button>)}
+        </div>
+        {view === "dashboard" && <PipelineDashboard live={live} isOn={isOn} renderRoute={(r) => <RouteRow r={r} on={isOn(r.key)} admin={isAdmin} onToggle={(on) => setConfirm({ route: r, on })} />} />}
+        {view === "flow" && <>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => go(step < 0 ? 0 : 1)}><Play className="mr-1 h-4 w-4" />{step < 0 ? "A to Z കാണുക" : "അടുത്തത്"}</Button>
           {step > 0 && <Button size="sm" variant="outline" onClick={() => go(-1)}><ChevronLeft className="mr-1 h-4 w-4" />മുമ്പത്തേത്</Button>}
@@ -205,6 +182,8 @@ export default function AdminPipelineMap() {
             <RouteRow r={route} on={isOn(route.key)} admin={isAdmin} onToggle={(on) => setConfirm({ route, on })} />
           </div>
         )}
+
+        </>}
 
         <div className="space-y-2 rounded-2xl border bg-card p-4">
           <h2 className="font-semibold">എല്ലാ വഴികളും (list)</h2>

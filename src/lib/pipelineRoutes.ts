@@ -141,3 +141,17 @@ export function routeErrorText(code: string | undefined | null): string | null {
     default: return null;
   }
 }
+
+/** The dashboard ring: each numbered stage as a hub, with the real steps staff do there. */
+export type Hub = { id: NodeId; code: string; color: string; steps: string[]; sides: NodeId[] };
+export const HUBS: Hub[] = [
+  { id: "lead", code: "01", color: "#e07a8a", sides: [], steps: ["Website enquiry form", "Instagram DM", "Facebook Messenger", "Meta lead-form ad", "WhatsApp", "+ Walk-in", "+ Phone call", "Salesman തനിയെ", "അടുത്ത call സമയം"] },
+  { id: "check", code: "02", color: "#e5a55a", sides: ["lost"], steps: ["Call", "Call ഫലം രേഖപ്പെടുത്തുക", "Budget catalogue അയക്കുക", "Follow-up തീയതി", "Lost, കാരണം സഹിതം"] },
+  { id: "quote", code: "03", color: "#d8c25a", sides: ["measure", "rejected"], steps: ["From catalog", "Custom item", "Assign measurement", "Save", "PDF / JPG / Link", "WhatsApp (staff send)", "Follow-up"] },
+  { id: "order", code: "04", color: "#6fbf8e", sides: [], steps: ["Advance Received", "Confirm & Convert to Order", "Delivery date", "Stock check", "Order Board"] },
+  { id: "shop", code: "5A", color: "#5fb3b3", sides: [], steps: ["Stock hold", "Free stock കുറയും", "Part stock"] },
+  { id: "creditor", code: "5B", color: "#6aa3d8", sides: [], steps: ["Assign job · Creditor", "Due date (2 ദിവസം മുമ്പ്)", "Work PDF", "Call today", "Follow-up / date", "Arrived"] },
+  { id: "billing", code: "06", color: "#8f8fe0", sides: [], steps: ["Ready to bill", "Bill sheet", "Output Books ബിൽ", "Billed"] },
+  { id: "delivery", code: "07", color: "#b88ad8", sides: [], steps: ["Delivery calendar", "Loading sheet", "Assign vehicle & dispatch", "My Trips tick", "Cash / UPI", "Promise date"] },
+  { id: "done", code: "08", color: "#d88ab3", sides: ["balance", "review"], steps: ["Verify cash / UPI", "Balance follow-up", "Review reminder", "Service & Complaints"] },
+];
