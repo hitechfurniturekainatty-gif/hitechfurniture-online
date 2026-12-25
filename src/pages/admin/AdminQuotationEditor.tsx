@@ -1,4 +1,5 @@
 import { photoGateMessage } from "@/lib/orderPhotoGate";
+import { usePipelineRoutes, routeErrorText } from "@/lib/pipelineRoutes";
 import { stockShortageMessage } from "@/lib/orderStockCheck";
 import { QuotationOrigin } from "@/components/leads/QuotationOrigin";
 import { MeasurementAssignment } from '@/components/admin/MeasurementAssignment';
@@ -314,6 +315,7 @@ const GroupTitle = ({ children }: { children: ReactNode }) => (
 );
 
 const AdminQuotationEditor = () => {
+  const pipeRoutes = usePipelineRoutes();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, isAdmin, isOfficeStaff, isMeasurementStaff, isWarehouse, isDelivery } = useAuth();
@@ -1626,8 +1628,11 @@ const AdminQuotationEditor = () => {
 
   const bypassStage = Number((q as any).pipeline_stage ?? 1);
   const bypassStatus = normalizeStatus(q.status);
-  const canReject = canEditPrice && bypassStatus !== "rejected" && bypassStatus !== "delivered" && bypassStage <= 3;
-  const canBypass = canEditPrice && bypassStage <= 3 && bypassStatus !== "rejected";
+  // Pipeline map arrows (admin can switch these routes off).
+  const routeMeasure = pipeRoutes.isOn("quote_measurement");
+  const routeCreditor = pipeRoutes.isOn("order_creditor");
+  const canReject = canEditPrice && bypassStatus !== "rejected" && bypassStatus !== "delivered" && bypassStage <= 3 && pipeRoutes.isOn("quote_reject");
+  const canBypass = canEditPrice && bypassStage <= 3 && bypassStatus !== "rejected" && pipeRoutes.isOn("order_jump");
   const pushToStage = async (target: 4 | 5 | 6, label: string) => {
     const ok = window.confirm(`Push this quotation directly to ${label}?`);
     if (!ok) return;
@@ -1752,9 +1757,9 @@ const AdminQuotationEditor = () => {
     if (error || !data?.ok) {
       toast({
         title: "Could not confirm quotation",
-        description: data?.error === "no_orderable_items"
+        description: routeErrorText(data?.error) ?? (data?.error === "no_orderable_items"
           ? "All quotation quantities are already closed/cancelled. Reopen an item before confirming the order."
-          : data?.error || error?.message,
+          : data?.error || error?.message),
         variant: "destructive",
       });
       return;
@@ -1897,7 +1902,7 @@ const AdminQuotationEditor = () => {
                 jpgTooltip="JPG — high-res images for WhatsApp"
               />
               <Button variant="outline" className="shrink-0" onClick={shareWhatsApp}><MessageCircle className="mr-2 h-4 w-4 text-primary" />WhatsApp</Button>
-              <Button variant="secondary" className="shrink-0" onClick={openJobDialog}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</Button>
+              {routeCreditor && <Button variant="secondary" className="shrink-0" onClick={openJobDialog}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</Button>}
               <AttachedNotesButton quotationId={q.id} />
             </>
           )}
@@ -1910,7 +1915,7 @@ const AdminQuotationEditor = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  {canEditPrice && (
+                  {canEditPrice && routeMeasure && (
                     <>
                       <DropdownMenuLabel>Measurement</DropdownMenuLabel>
                       <DropdownMenuItem onSelect={async () => { const saved = await ensureSaved(); if (saved) { setMeasurementItems(saved); setMeasurementOpen(true); } }}>
@@ -2821,10 +2826,10 @@ const AdminQuotationEditor = () => {
                     <DropdownMenuItem onSelect={() => shareLink()}><Link2 className="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel>Work</DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={() => openJobDialog()}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={async () => { const saved = await ensureSaved(); if (saved) { setMeasurementItems(saved); setMeasurementOpen(true); } }}>
+                    {routeCreditor && <DropdownMenuItem onSelect={() => openJobDialog()}><HardHat className="mr-2 h-4 w-4" />Assign job · Creditor</DropdownMenuItem>}
+                    {routeMeasure && <DropdownMenuItem onSelect={async () => { const saved = await ensureSaved(); if (saved) { setMeasurementItems(saved); setMeasurementOpen(true); } }}>
                       <Ruler className="mr-2 h-4 w-4" />Assign measurement
-                    </DropdownMenuItem>
+                    </DropdownMenuItem>}
                   </>
                 )}
                 {canEditPrice && bypassStatus === "drafted" && bypassStage < 3 && !po && (

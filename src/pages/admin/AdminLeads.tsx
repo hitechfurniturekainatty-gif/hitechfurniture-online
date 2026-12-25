@@ -12,7 +12,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { indiaDateKey } from "@/lib/deliveryPlanning";
 import { LeadFollowupPanel } from "@/components/leads/LeadFollowupPanel";
-import { leadCreatorLabel, leadSourceLabel, LEAD_SOURCES, AD_SOURCES, LOST_REASONS, defaultFollowUpInput } from "@/lib/leadSource";
+import { usePipelineRoutes, routeErrorText } from "@/lib/pipelineRoutes";
+import { leadCreatorLabel, leadSourceLabel, LEAD_SOURCES, AD_SOURCES, LOST_REASONS, defaultFollowUpInput, followUpInDays } from "@/lib/leadSource";
 import { DetailSection, InfoGrid, InfoItem, LeadStatusPill } from "@/components/admin/DetailCard";
 import { ArrowRightCircle, BookOpen, CalendarClock, ClipboardList, FileText, Flag, History, MessageCircle, Phone, UserRound } from "lucide-react";
 
@@ -35,6 +36,7 @@ function LeadsPage() {
   const [loading,setLoading]=useState(true); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
   const [source,setSource]=useState("all"); const [status,setStatus]=useState("open"); const [owner,setOwner]=useState("all"); const [month,setMonth]=useState(""); const [search,setSearch]=useState(""); const [dueOnly,setDueOnly]=useState(false);
   const [legacy,setLegacy]=useState<LegacyLead[]>([]); const [edit,setEdit]=useState<Lead|null>(null); const [isNew,setIsNew]=useState(false); const [followDate,setFollowDate]=useState(""); const [confirmLead,setConfirmLead]=useState<Lead|null>(null);
+  const pipeRoutes=usePipelineRoutes(); const needCheck=!pipeRoutes.isOn("lead_direct_quote"); const [checkOutcome,setCheckOutcome]=useState(""); const [checkNote,setCheckNote]=useState("");
   const load=async()=>{
     setLoading(true); setError("");
     try {
@@ -68,7 +70,12 @@ function LeadsPage() {
     if(isNew&&edit.follow_up_notes?.trim()){const h=await (supabase as any).from("sales_lead_followups").insert({lead_id:edit.id,outcome:"note",note:edit.follow_up_notes.trim(),next_follow_up_at:followDate?new Date(followDate).toISOString():null,created_by:user?.id});if(h.error)toast.error(`Lead saved, note not saved: ${h.error.message}`);}
     setEdit(null);toast.success(isNew?"Lead added":"Follow-up saved");void load();
   };
-  const convert=async()=>{if(!confirmLead||busy)return;setBusy(true);const r=await(supabase as any).rpc("convert_sales_lead_to_quotation",{p_lead_id:confirmLead.id});setBusy(false);if(r.error||!r.data?.ok)return toast.error(r.error?.message||r.data?.error||"Conversion failed");navigate(`/admin/quotations/${r.data.quotation_id}`);};
+  const convert=async()=>{if(!confirmLead||busy)return;
+    // Check round (Pipeline map): the salesman records what the customer said before a quotation is made.
+    if(needCheck&&!checkOutcome)return toast.error("Check round: customer എന്ത് പറഞ്ഞു എന്ന് തിരഞ്ഞെടുക്കുക");
+    setBusy(true);
+    if(needCheck){const f=await(supabase as any).rpc("log_sales_lead_followup",{p_lead_id:confirmLead.id,p_outcome:checkOutcome,p_note:(checkNote.trim()?`Check round: ${checkNote.trim()}`:"Check round"),p_next_follow_up_at:new Date(followUpInDays(1)).toISOString()});if(f.error||!f.data?.ok){setBusy(false);return toast.error(f.error?.message||f.data?.error||"Check round save ആയില്ല");}}
+    const r=await(supabase as any).rpc("convert_sales_lead_to_quotation",{p_lead_id:confirmLead.id});setBusy(false);if(r.error||!r.data?.ok)return toast.error(r.error?.message||routeErrorText(r.data?.error)||r.data?.error||"Conversion failed");setCheckOutcome("");setCheckNote("");navigate(`/admin/quotations/${r.data.quotation_id}`);};
   const periodRows=useMemo(()=>rows.filter(r=>!month||indiaDateKey(new Date(r.created_at)).startsWith(month)),[rows,month]);
   const visible=periodRows.filter(r=>(source==="all"||r.source===source)&&(status==="all"?leadState(r)!=="converted":status==="open"?isOpenLead(leadState(r)):leadState(r)===status)&&(owner==="all"||(owner==="unassigned"?!r.assigned_to:r.assigned_to===owner))&&(!dueOnly||(isOpenLead(leadState(r))&&!!r.next_follow_up_at&&indiaDateKey(new Date(r.next_follow_up_at))<=indiaDateKey()))&&[r.lead_code,r.customer_name,r.customer_phone,r.customer_place].some(x=>String(x??"").toLowerCase().includes(search.toLowerCase())));
   return <AdminShell><div className="space-y-4">
@@ -150,6 +157,7 @@ function LeadsPage() {
     <DialogContent className="max-w-lg">
       <DialogHeader className="text-left"><DialogTitle>Quotation ഉണ്ടാക്കട്ടെ?</DialogTitle><p className="text-sm text-muted-foreground">കസ്റ്റമർ quotation-ന് സമ്മതിച്ചെങ്കിൽ മാത്രം. ഈ വിവരങ്ങൾ quotation-ലേക്ക് പോകും; lead അതുമായി link ആയി നിൽക്കും.</p></DialogHeader>
       {confirmLead&&<DetailSection icon={UserRound} title={confirmLead.customer_name} hint={confirmLead.lead_code}><InfoGrid><InfoItem label="Phone">{confirmLead.customer_phone||"—"}</InfoItem><InfoItem label="Place">{confirmLead.customer_place||"—"}</InfoItem><InfoItem label="Source">{leadSourceLabel(confirmLead.source)}</InfoItem><InfoItem label="Salesman">{confirmLead.assigned_to?names[confirmLead.assigned_to]||"Staff":"Not assigned"}</InfoItem>{confirmLead.requirement&&<InfoItem label="Requirement" wide><span className="line-clamp-4 whitespace-pre-wrap font-normal">{confirmLead.requirement}</span></InfoItem>}</InfoGrid></DetailSection>}
+      {needCheck&&<div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/60 p-3"><p className="text-sm font-semibold">Check round · customer എന്ത് പറഞ്ഞു?</p><p className="text-xs text-muted-foreground">വിളിച്ച് ഉറപ്പിച്ച ശേഷം മാത്രം quotation. ഇത് call history-യിൽ save ആകും.</p><div className="grid gap-2 sm:grid-cols-3">{[["interested","👍 താല്പര്യമുണ്ട്"],["showroom_visit","🏬 Showroom-ൽ വരും"],["quotation_requested","📄 Quotation ചോദിച്ചു"]].map(([v,l])=><button key={v} type="button" onClick={()=>setCheckOutcome(v)} className={`min-h-11 rounded-lg border px-2 text-sm ${checkOutcome===v?"border-emerald-600 bg-emerald-50 font-semibold text-emerald-800":"bg-background"}`}>{l}</button>)}</div><Textarea aria-label="Check round note" placeholder="Size, budget, എപ്പോൾ വേണം (optional)" value={checkNote} onChange={e=>setCheckNote(e.target.value)} className="min-h-16"/></div>}
       <ol className="space-y-1 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground"><li><b className="text-foreground">അടുത്തത്:</b> Items, വില ചേർത്ത് Save ചെയ്യുക</li><li>PDF / WhatsApp വഴി കസ്റ്റമർക്ക് അയയ്ക്കുക</li><li>കസ്റ്റമർ ok പറഞ്ഞാൽ <b className="text-foreground">Confirm &amp; Convert to Order</b></li></ol>
       <div className="flex gap-2"><Button variant="outline" className="h-11" disabled={busy} onClick={()=>setConfirmLead(null)}>Cancel</Button><Button className="h-11 flex-1 bg-emerald-600 text-white hover:bg-emerald-700" disabled={busy} onClick={convert}>{busy?"Opening…":"Customer agreed · Create quotation"}</Button></div>
     </DialogContent>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { usePipelineRoutes } from "@/lib/pipelineRoutes";
 import { mergedQuotationItemNotes } from "@/lib/outputBooksNarration";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -100,6 +101,7 @@ import { readQuotationBalances } from "@/lib/quotationPayments";
 import { QuotationPaymentControls } from "@/components/admin/QuotationPaymentControls";
 
 const AdminQuotationPreview = () => {
+  const pipeRoutes = usePipelineRoutes();
   // Aggressive compression for WhatsApp share — photos display tiny in the PDF,
   // so 700px / q=0.6 stays sharp while cutting file size ~60%.
   const COMPRESSED_PDF_OPTIONS = { image: { maxSide: 700, jpegQuality: 0.6 } } as const;
@@ -1067,7 +1069,7 @@ const AdminQuotationPreview = () => {
               <Pencil className="mr-2 h-4 w-4" />Edit
             </Button>
           )}
-          {canShare && (
+          {canShare && pipeRoutes.isOn("order_creditor") && (
             <Button
               variant="secondary"
               onClick={openCreditorDialog}
