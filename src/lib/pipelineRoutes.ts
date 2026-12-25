@@ -25,7 +25,7 @@ export type RouteKey =
   | "quote_measurement" | "measurement_quote" | "quote_reject" | "quote_order_advance"
   | "quote_order_no_advance" | "order_shop_stock" | "order_creditor" | "shop_billing"
   | "creditor_billing" | "order_jump" | "billing_delivery" | "order_deliver_unbilled"
-  | "delivery_done" | "done_balance" | "done_review";
+  | "delivery_done" | "done_balance" | "done_review" | "bill_before_arrival";
 
 export type PipelineRoute = {
   key: RouteKey;
@@ -49,11 +49,11 @@ export const NODES: PipelineNode[] = [
   { id: "quote", num: 3, title: "Quotation", ml: "Items, വില, PDF", who: "Salesman", screen: { label: "Quotations & Orders", to: "/admin/quotations" }, what: "Items ചേർത്ത് Save, Share / Export വഴി customer-ന് അയക്കുക (send അമർത്തുന്നത് staff).", x: 180, y: 234, w: W, h: H },
   { id: "measure", title: "Measurement", ml: "അളവ് എടുക്കൽ", who: "Measurement staff", screen: { label: "Measurement Tasks", to: "/admin/measurement-tasks" }, what: "Order actions → Assign measurement. അളവ് submit ചെയ്താൽ quotation-ലേക്ക് തിരിച്ച് വരും.", x: 316, y: 234, w: SW - 24, h: SH, side: true },
   { id: "rejected", title: "Rejected", ml: "Quotation റദ്ദാക്കി", who: "Salesman / Office", what: "Order actions → Reject quotation.", x: 44, y: 234, w: SW - 24, h: SH, side: true },
-  { id: "order", num: 4, title: "Order confirm", ml: "Order ഉറപ്പായി", who: "Salesman / Office", screen: { label: "Order Board", to: "/admin/order-board" }, what: "Confirm & Convert to Order. Delivery date ഇടുക. ഓരോ item-ഉം shop stock ആണോ creditor ആണോ എന്ന് system കാണിക്കും.", x: 180, y: 350, w: W, h: H },
+  { id: "order", num: 4, title: "Order confirm", ml: "Order ഉറപ്പായി", who: "Salesman / Office", screen: { label: "Order Board", to: "/admin/order-board" }, what: "Confirm & Convert to Order. Delivery date ഇടുക. കടയിൽ stock ഉള്ള item shop stock-ലേക്ക്. Catalog-ൽ ഇല്ലാത്ത (CUSTOM) item, കടയിൽ ഇല്ലാത്ത item എപ്പോഴും creditor-ലേക്ക്.", x: 180, y: 350, w: W, h: H },
   { id: "shop", num: 5, title: "Shop stock", ml: "കടയിലെ stock മാറ്റിവെക്കും", who: "Office", screen: { label: "Order Board", to: "/admin/order-board" }, what: "കടയിലുള്ള item ഈ customer-ന് hold ചെയ്യും. വേറെ ആർക്കും വിൽക്കില്ല.", x: 96, y: 458, w: SW + 14, h: H },
-  { id: "creditor", num: 5, title: "Creditor പണി", ml: "Supplier / maker ഉണ്ടാക്കുന്നു", who: "Office / Purchase", screen: { label: "Incoming items", to: "/admin/incoming" }, what: "Assign job · Creditor. Due date customer തീയതിക്ക് 2 ദിവസം മുമ്പ്. വിളിച്ച് follow-up, വന്നാൽ Arrived.", x: 258, y: 458, w: SW + 10, h: H },
+  { id: "creditor", num: 5, title: "Creditor പണി", ml: "Supplier / maker ഉണ്ടാക്കുന്നു", who: "Office / Purchase", screen: { label: "Incoming items", to: "/admin/incoming" }, what: "Hitech ഒന്നും ഉണ്ടാക്കുന്നില്ല: കടയിൽ ഇല്ലാത്തതെല്ലാം creditor-ക്ക് കൊടുക്കും. Assign job · Creditor, due date customer തീയതിക്ക് 2 ദിവസം മുമ്പ്. വിളിച്ച് follow-up, വന്നാൽ Arrived. Arrived ആകും വരെ order ഈ stage-ൽ നിൽക്കും.", x: 258, y: 458, w: SW + 10, h: H },
   { id: "billing", num: 6, title: "Billing", ml: "Output Books-ൽ ബിൽ", who: "Billing / Accounts", screen: { label: "Billing", to: "/admin/billing" }, what: "Ready to bill → Bill sheet → Output Books-ൽ ബിൽ → Billed.", x: 180, y: 566, w: W, h: H },
-  { id: "delivery", num: 7, title: "Delivery", ml: "Loading, vehicle, deliver", who: "Warehouse / Delivery team", screen: { label: "Delivery", to: "/admin/delivery" }, what: "Loading sheet, Assign vehicle & dispatch, My Trips-ൽ ഓരോ item tick, പണം എഴുതുക.", x: 180, y: 674, w: W, h: H },
+  { id: "delivery", num: 7, title: "Delivery", ml: "Loading, vehicle, deliver", who: "Warehouse / Delivery team", screen: { label: "Delivery", to: "/admin/delivery" }, what: "Loading sheet, Assign vehicle & dispatch, My Trips-ൽ ഓരോ item tick, പണം എഴുതുക. എത്താത്ത item deliver ചെയ്യാൻ പറ്റില്ല.", x: 180, y: 674, w: W, h: H },
   { id: "done", num: 8, title: "Delivered", ml: "Delivery കഴിഞ്ഞു", who: "Accounts / Salesman", screen: { label: "Delivery Collections", to: "/admin/collections" }, what: "Driver വാങ്ങിയ പണം Verify ചെയ്യുക. ബാക്കി ഉണ്ടെങ്കിൽ promise date-ന് follow-up.", x: 180, y: 782, w: W, h: H },
   { id: "balance", title: "ബാക്കി പണം", ml: "Promise date follow-up", who: "Salesman", screen: { label: "Balance Follow-up", to: "/admin/balance-followup" }, what: "Promise date My Diary-യിൽ വരും. ഓർമ്മപ്പെടുത്തൽ staff-ന് മാത്രം.", x: 60, y: 876, w: SW + 4, h: SH, side: true },
   { id: "review", title: "Review", ml: "Google review ചോദിക്കൽ", who: "Office", screen: { label: "Customer Feedback", to: "/admin/feedback" }, what: "Delivery കഴിഞ്ഞ് പിറ്റേന്ന് staff-ന് reminder വരും. WhatsApp തുറക്കും, send അമർത്തുന്നത് staff.", x: 300, y: 876, w: SW + 4, h: SH, side: true },
@@ -74,6 +74,7 @@ export const ROUTES: PipelineRoute[] = [
   { key: "shop_billing", from: "shop", to: "billing", label: "", how: "എല്ലാ items-ഉം ready ആയാൽ Billing-ൽ Ready to bill", locked: true, defaultOn: true },
   { key: "creditor_billing", from: "creditor", to: "billing", label: "Arrived", how: "Incoming items → Arrived", locked: true, defaultOn: true },
   { key: "order_jump", from: "order", to: "delivery", label: "Move order to", how: "Quotation → Order actions → Move order to Production / Warehouse / Logistics", offMeans: "Off ആണെങ്കിൽ ഒരു stage ചാടി കടക്കാൻ പറ്റില്ല.", defaultOn: true, path: "M240 350 C 362 350, 362 674, 240 674", labelAt: [322, 528] },
+  { key: "bill_before_arrival", from: "creditor", to: "billing", label: "എത്തും മുമ്പ് ബിൽ", how: "Creditor സാധനം എത്തിക്കും മുമ്പ് Billing-ൽ Billed", offMeans: "Off ആണെങ്കിൽ എല്ലാ items-ഉം Arrived ആയ ശേഷം മാത്രം ബിൽ.", defaultOn: false, path: "M300 483 C 318 540, 280 566, 240 572", labelAt: [312, 540] },
   { key: "billing_delivery", from: "billing", to: "delivery", label: "Billed", how: "Billing → Billed", locked: true, defaultOn: true },
   { key: "order_deliver_unbilled", from: "shop", to: "delivery", label: "ബിൽ ഇല്ലാതെ", how: "ബിൽ ചെയ്യാതെ Mark delivered / My Trips", offMeans: "Off ആണെങ്കിൽ Billed ആയ order മാത്രം delivered ആക്കാം.", defaultOn: true, path: "M56 483 C 18 570, 48 674, 120 674", labelAt: [38, 604] },
   { key: "delivery_done", from: "delivery", to: "done", label: "Delivered", how: "My Trips / Mark delivered", locked: true, defaultOn: true },
@@ -150,7 +151,7 @@ export const HUBS: Hub[] = [
   { id: "quote", code: "03", color: "#d8c25a", sides: ["measure", "rejected"], steps: ["From catalog", "Custom item", "Assign measurement", "Save", "PDF / JPG / Link", "WhatsApp (staff send)", "Follow-up"] },
   { id: "order", code: "04", color: "#6fbf8e", sides: [], steps: ["Advance Received", "Confirm & Convert to Order", "Delivery date", "Stock check", "Order Board"] },
   { id: "shop", code: "5A", color: "#5fb3b3", sides: [], steps: ["Stock hold", "Free stock കുറയും", "Part stock"] },
-  { id: "creditor", code: "5B", color: "#6aa3d8", sides: [], steps: ["Assign job · Creditor", "Due date (2 ദിവസം മുമ്പ്)", "Work PDF", "Call today", "Follow-up / date", "Arrived"] },
+  { id: "creditor", code: "5B", color: "#6aa3d8", sides: [], steps: ["Assign job · Creditor", "Due date (2 ദിവസം മുമ്പ്)", "Work PDF", "Call today", "Follow-up / date", "Arrived", "Arrived ആയാൽ മാത്രം ബിൽ, delivery"] },
   { id: "billing", code: "06", color: "#8f8fe0", sides: [], steps: ["Ready to bill", "Bill sheet", "Output Books ബിൽ", "Billed"] },
   { id: "delivery", code: "07", color: "#b88ad8", sides: [], steps: ["Delivery calendar", "Loading sheet", "Assign vehicle & dispatch", "My Trips tick", "Cash / UPI", "Promise date"] },
   { id: "done", code: "08", color: "#d88ab3", sides: ["balance", "review"], steps: ["Verify cash / UPI", "Balance follow-up", "Review reminder", "Service & Complaints"] },

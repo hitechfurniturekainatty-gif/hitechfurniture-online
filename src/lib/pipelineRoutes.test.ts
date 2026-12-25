@@ -4,7 +4,7 @@ import { NODES, ROUTES } from "./pipelineRoutes";
 
 // The Pipeline map must match the app: every arrow the page draws has its switch row in the
 // database seed, with the same locked flag, and every arrow joins two stages the map knows.
-const seed = readdirSync("supabase/migrations").filter((f) => f.includes("pipeline_routes")).map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).join("\n");
+const seed = readdirSync("supabase/migrations").map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).filter((t) => t.includes("insert into public.pipeline_routes")).join("\n");
 const rows = [...seed.matchAll(/\('([a-z_]+)',\s+(true|false),\s+(true|false)\)/g)].map((m) => ({ key: m[1], enabled: m[2] === "true", locked: m[3] === "true" }));
 
 describe("pipeline map", () => {
