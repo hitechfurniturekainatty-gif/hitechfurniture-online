@@ -171,3 +171,7 @@ BEGIN
   RETURN private.assign_item_measurement(q_id,staff_id,selected_ids,route_id,visit_on);
 END;
 $function$;
+
+grant select on public.pipeline_routes to authenticated;
+grant select on public.pipeline_route_events to authenticated;
+grant execute on function public.pipeline_route_on(text) to authenticated;
