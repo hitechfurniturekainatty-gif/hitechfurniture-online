@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, ChevronLeft, ChevronRight, Lock, Plus, Play, Trash2, Undo2 } from "lucide-react";
 import { NODES, ROUTES, SOURCES_NOTE, edgeLabelAt, edgePath, nodeById, usePipelineRoutes, type NodeId, type PipelineRoute, type RouteKey } from "@/lib/pipelineRoutes";
 import { cn } from "@/lib/utils";
-import { PipelineDashboard, usePipelineLive } from "@/components/admin/PipelineDashboard";
+import { SimpleMap, WaitingAndActivity, usePipelineLive } from "@/components/admin/PipelineDashboard";
 
 const A_TO_Z: NodeId[] = ["lead", "check", "quote", "order", "shop", "creditor", "billing", "delivery", "done"];
 type Event = { id: string; route_key: string; enabled: boolean; changed_at: string };
@@ -73,7 +73,7 @@ export default function AdminPipelineMap() {
       <div className="mx-auto max-w-3xl space-y-4">
         <div>
           <h1 className="font-display text-2xl">Pipeline map · വഴികൾ</h1>
-          <p className="text-sm text-muted-foreground">Lead മുതൽ delivery വരെ ഒരു order പോകുന്ന വഴി. ഒരു box-ൽ തൊട്ടാൽ ആ stage, ഒരു arrow-ൽ തൊട്ടാൽ ആ വഴി.{isAdmin ? " Arrow മാറ്റിയാൽ app-ൽ ആ വഴി off ആകും, തിരിച്ച് ചേർത്താൽ on ആകും." : ""}</p>
+          <p className="text-sm text-muted-foreground">ഒരു order lead മുതൽ delivery വരെ പോകുന്ന വഴി, പടി പടിയായി.</p>
         </div>
         {audit && (audit.unknown_keys.length > 0 || audit.unused_switches.length > 0) && (
           <p role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">⚠ Map app-മായി ഒത്തുപോകുന്നില്ല: {[...audit.unknown_keys.map((k) => `map-ൽ ഇല്ലാത്ത വഴി "${k}"`), ...audit.unused_switches.map((k) => `ഒരു function-ഉം ഉപയോഗിക്കാത്ത arrow "${k}"`)].join(", ")}. Claude-നോട് പറയുക.</p>
@@ -81,9 +81,9 @@ export default function AdminPipelineMap() {
         {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">Pipeline map load ആയില്ല: {error.message}</p>}
 
         <div className="flex gap-1 rounded-lg bg-muted p-1" role="tablist">
-          {([["dashboard", "Dashboard"], ["flow", "Flow chart"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("flex-1 rounded-md px-3 py-2 text-sm font-medium", view === k ? "bg-background shadow-sm" : "text-muted-foreground")}>{l}</button>)}
+          {([["dashboard", "ലളിതം"], ["flow", "മുഴുവൻ map"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn("flex-1 rounded-md px-3 py-2 text-sm font-medium", view === k ? "bg-background shadow-sm" : "text-muted-foreground")}>{l}</button>)}
         </div>
-        {view === "dashboard" && <PipelineDashboard live={live} isOn={isOn} renderRoute={(r) => <RouteRow r={r} on={isOn(r.key)} admin={isAdmin} onToggle={(on) => setConfirm({ route: r, on })} />} />}
+        {view === "dashboard" && <><SimpleMap live={live} isOn={isOn} renderRoute={(r) => <RouteRow r={r} on={isOn(r.key)} admin={isAdmin} onToggle={(on) => setConfirm({ route: r, on })} />} /><WaitingAndActivity live={live} /></>}
         {view === "flow" && <>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => go(step < 0 ? 0 : 1)}><Play className="mr-1 h-4 w-4" />{step < 0 ? "A to Z കാണുക" : "അടുത്തത്"}</Button>
@@ -185,7 +185,7 @@ export default function AdminPipelineMap() {
 
         </>}
 
-        <div className="space-y-2 rounded-2xl border bg-card p-4">
+        {view === "flow" && <div className="space-y-2 rounded-2xl border bg-card p-4">
           <h2 className="font-semibold">എല്ലാ വഴികളും (list)</h2>
           {NODES.filter((n) => ROUTES.some((r) => r.from === n.id)).map((n) => (
             <div key={n.id} className="space-y-1.5">
@@ -193,9 +193,9 @@ export default function AdminPipelineMap() {
               {ROUTES.filter((r) => r.from === n.id).map((r) => <RouteRow key={r.key} r={r} on={isOn(r.key)} admin={isAdmin} onPick={() => pickRoute(r.key)} onToggle={(on) => setConfirm({ route: r, on })} />)}
             </div>
           ))}
-        </div>
+        </div>}
 
-        {isAdmin && events.length > 0 && (
+        {view === "flow" && isAdmin && events.length > 0 && (
           <div className="rounded-2xl border bg-card p-4">
             <h2 className="mb-2 font-semibold">മാറ്റങ്ങൾ</h2>
             <ul className="space-y-1 text-sm">{events.map((e) => <li key={e.id} className="flex justify-between gap-2"><span>{e.enabled ? "ചേർത്തു" : "മാറ്റി"}: {label(e.route_key)}</span><span className="shrink-0 text-xs text-muted-foreground">{new Date(e.changed_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></li>)}</ul>

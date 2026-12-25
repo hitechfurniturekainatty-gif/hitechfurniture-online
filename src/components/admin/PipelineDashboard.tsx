@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { journeyStep } from "@/components/admin/QuotationJourney";
 import { leadSourceLabel } from "@/lib/leadSource";
 import { HUBS, ROUTES, nodeById, type NodeId, type PipelineRoute, type RouteKey } from "@/lib/pipelineRoutes";
-import { ArrowRight, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
 
 type Item = { id: string; label: string; sub?: string; to: string };
 type Waiting = { key: string; label: string; count: number; to: string; tone: "red" | "amber" | "teal" };
@@ -91,135 +92,115 @@ export function usePipelineLive(): PipelineLive {
   return live;
 }
 
-const C = { bg: "#17110c", panel: "#211913", line: "#3a2c20", text: "#f3e8dc", muted: "#a89582" };
-const CX = 200, CY = 200, R = 112;
-// Short names inside the ring so neighbouring stages do not overlap on a phone; the stage panel shows the full name.
-const RING_LABEL: Partial<Record<NodeId, string>> = { lead: "Lead", check: "Check", quote: "Quotation", order: "Order", shop: "Shop stock", creditor: "Creditor", billing: "Billing", delivery: "Delivery", done: "Delivered" };
-const rad = (d: number) => (d * Math.PI) / 180;
+/** One plain sentence per stage for the first screen: who does it, in everyday words. */
+const PLAIN: Partial<Record<NodeId, string>> = {
+  lead: "Website, Instagram, Facebook, WhatsApp, കടയിൽ വന്നവർ, phone",
+  check: "Salesman വിളിച്ച് ആവശ്യം ഉറപ്പിക്കുന്നു",
+  quote: "Salesman വില ഇട്ട് customer-ന് അയക്കുന്നു",
+  order: "Customer ok പറഞ്ഞു, order ഉറപ്പായി",
+  shop: "കടയിലുള്ള സാധനം മാറ്റിവെക്കും",
+  creditor: "പുറത്ത് ഉണ്ടാക്കാൻ കൊടുക്കും",
+  billing: "എല്ലാം എത്തി, ബിൽ ഉണ്ടാക്കും",
+  delivery: "വണ്ടിയിൽ കയറ്റി customer-ന് എത്തിക്കും",
+  done: "പണം ഉറപ്പാക്കും, review ചോദിക്കും",
+};
 
-export function PipelineDashboard({ live, isOn, renderRoute }: { live: PipelineLive; isOn: (k: RouteKey) => boolean; renderRoute: (r: PipelineRoute) => ReactNode }) {
-  const [sel, setSel] = useState<NodeId | null>(null);
-  const pos = useMemo(() => Object.fromEntries(HUBS.map((h, i) => {
-    const a = -90 + (360 / HUBS.length) * i;
-    return [h.id, { a, x: CX + R * Math.cos(rad(a)), y: CY + R * Math.sin(rad(a)) }];
-  })) as Record<string, { a: number; x: number; y: number }>, []);
-  const hub = sel ? HUBS.find((h) => h.id === sel) ?? null : null;
-  const hubEdges = ROUTES.filter((r) => pos[r.from] && pos[r.to]);
-  const activeOrders = (live.counts.order ?? 0) + (live.counts.creditor ?? 0) + (live.counts.billing ?? 0) + (live.counts.delivery ?? 0);
+type Row = { ids: NodeId[]; arrow?: (on: (k: RouteKey) => boolean) => string };
+const ROWS: Row[] = [
+  { ids: ["lead"], arrow: (on) => on("lead_direct_quote") ? "വിളിക്കുക (വിളിക്കാതെ നേരെ quotation-ഉം ആകാം)" : "വിളിക്കുക" },
+  { ids: ["check"], arrow: () => "ഉറപ്പിച്ചാൽ" },
+  { ids: ["quote"], arrow: (on) => on("quote_order_advance") && on("quote_order_no_advance") ? "Customer ok പറഞ്ഞാൽ (advance ഉണ്ടെങ്കിലും ഇല്ലെങ്കിലും)" : on("quote_order_advance") ? "Advance വാങ്ങിയാൽ മാത്രം" : "Advance ഇല്ലാതെ മാത്രം" },
+  { ids: ["order"], arrow: (on) => on("order_creditor") ? "കടയിൽ ഉണ്ടെങ്കിൽ 5A, ഉണ്ടാക്കണമെങ്കിൽ 5B" : "കടയിലെ stock മാത്രം (creditor വഴി off)" },
+  { ids: ["shop", "creditor"], arrow: (on) => on("order_deliver_unbilled") ? "എല്ലാം എത്തിയാൽ" : "എല്ലാം എത്തിയാൽ (ബിൽ ഇല്ലാതെ delivery ഇല്ല)" },
+  { ids: ["billing"], arrow: () => "Billed" },
+  { ids: ["delivery"], arrow: () => "Deliver ചെയ്താൽ" },
+  { ids: ["done"] },
+];
 
+/**
+ * First screen of the Pipeline map: the main stages in order, one plain line each,
+ * a count, and the arrow to the next stage. Everything else opens only on a tap.
+ */
+export function SimpleMap({ live, isOn, renderRoute }: { live: PipelineLive; isOn: (k: RouteKey) => boolean; renderRoute: (r: PipelineRoute) => ReactNode }) {
+  const [open, setOpen] = useState<NodeId | null>(null);
   return (
-    <div className="space-y-3 rounded-2xl p-3 sm:p-4" style={{ background: C.bg, color: C.text }}>
+    <div className="space-y-0">
+      {ROWS.map((row, ri) => (
+        <div key={row.ids.join("-")}>
+          <div className={cn("grid gap-2", row.ids.length > 1 && "grid-cols-2")}>
+            {row.ids.map((id) => {
+              const hub = HUBS.find((h) => h.id === id)!;
+              const n = nodeById(id);
+              const count = live.counts[id] ?? 0;
+              const off = ROUTES.filter((r) => (r.from === id || hub.sides.includes(r.from)) && !r.locked && !isOn(r.key)).length;
+              const isOpen = open === id;
+              return (
+                <button key={id} type="button" onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen}
+                  className={cn("flex w-full items-center gap-3 rounded-2xl border-2 bg-card p-3 text-left shadow-sm transition-colors", isOpen ? "border-primary" : "border-border")}>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: hub.color }}>{hub.code.replace(/^0/, "")}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold leading-tight">{n.title}</span>
+                    <span className="block text-xs leading-snug text-muted-foreground">{PLAIN[id]}</span>
+                    {off > 0 && <span className="mt-0.5 block text-[11px] text-amber-700">{off} വഴി off</span>}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-center">
+                    <span className={cn("text-xl font-bold leading-none", count ? "text-foreground" : "text-muted-foreground/50")}>{live.loaded ? count : "…"}</span>
+                    <ChevronDown className={cn("mt-1 h-4 w-4 text-muted-foreground transition-transform", isOpen && "rotate-180")} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {open && row.ids.includes(open) && <StageDetail id={open} live={live} renderRoute={renderRoute} />}
+          {row.arrow && (
+            <div className="flex items-center gap-2 py-1.5 pl-4">
+              <ArrowDown className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+              <span className="text-xs font-medium text-muted-foreground">{row.arrow(isOn)}</span>
+            </div>
+          )}
+        </div>
+      ))}
+      <p className="pt-2 text-center text-xs text-muted-foreground">ഒരു stage-ൽ തൊട്ടാൽ അതിന്റെ വിവരങ്ങളും വഴികളും തുറക്കും. എണ്ണം = ഇപ്പോൾ ആ stage-ൽ ഉള്ളവർ.</p>
+    </div>
+  );
+}
+
+function StageDetail({ id, live, renderRoute }: { id: NodeId; live: PipelineLive; renderRoute: (r: PipelineRoute) => ReactNode }) {
+  const hub = HUBS.find((h) => h.id === id)!;
+  const n = nodeById(id);
+  const here = [...(live.items[id] ?? []), ...hub.sides.flatMap((s) => (live.items[s] ?? []).map((it) => ({ ...it, sub: `${nodeById(s).title} · ${it.sub ?? ""}` })))];
+  const routes = ROUTES.filter((r) => r.from === id || hub.sides.includes(r.from) || (hub.sides.includes(r.to) && r.from !== id));
+  const label = "mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground";
+  return (
+    <div className="mt-2 space-y-3 rounded-2xl border bg-muted/30 p-3" style={{ borderColor: hub.color }}>
+      <p className="text-sm">{n.what}</p>
+      <p className="text-xs text-muted-foreground">ആര്: {n.who}</p>
+      {n.screen && <Link to={n.screen.to} className="inline-flex items-center rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">{n.screen.label} തുറക്കുക<ArrowRight className="ml-1 h-4 w-4" /></Link>}
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>Lead വരുന്ന വഴികൾ · കഴിഞ്ഞ 30 ദിവസം</p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {live.sources.length ? live.sources.map((s) => (
-            <span key={s.source} className="rounded-md border px-2 py-1 text-xs" style={{ borderColor: C.line, background: C.panel }}>{leadSourceLabel(s.source)} <b className="ml-1" style={{ color: "#e07a8a" }}>{s.count}</b></span>
-          )) : <span className="text-xs" style={{ color: C.muted }}>{live.loaded ? "പുതിയ lead ഇല്ല" : "Loading…"}</span>}
-        </div>
+        <p className={label}>ഇവിടെ ചെയ്യുന്നത്</p>
+        <ol className="grid grid-cols-2 gap-1.5">{hub.steps.map((s, i) => <li key={s} className="rounded-md border bg-background px-2 py-1.5 text-xs"><span className="mr-1 font-mono text-muted-foreground">{i + 1}.</span>{s}</li>)}</ol>
       </div>
-
-      <svg viewBox="0 0 400 400" className="mx-auto block h-auto w-full max-w-lg select-none" role="img" aria-label="Pipeline dashboard: stages in a ring">
-        <defs>
-          <radialGradient id="pdglow"><stop offset="0%" stopColor="#c2410c" stopOpacity="0.35" /><stop offset="100%" stopColor="#c2410c" stopOpacity="0" /></radialGradient>
-        </defs>
-        <circle cx={CX} cy={CY} r="70" fill="url(#pdglow)" />
-        {hubEdges.map((r) => {
-          const a = pos[r.from], b = pos[r.to];
-          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-          const k = 0.35;
-          const qx = mx + (CX - mx) * k, qy = my + (CY - my) * k;
-          const on = isOn(r.key);
-          const lit = sel && (r.from === sel || r.to === sel);
-          const color = HUBS.find((h) => h.id === r.from)!.color;
-          return <path key={r.key} d={`M${a.x} ${a.y} Q ${qx} ${qy} ${b.x} ${b.y}`} fill="none" stroke={on ? color : "#6b5a4a"} strokeOpacity={sel && !lit ? 0.15 : on ? (r.locked ? 0.55 : 0.95) : 0.6} strokeWidth={lit ? 2.4 : r.locked ? 1.2 : 1.8} strokeDasharray={on ? undefined : "3 4"} />;
-        })}
-        {HUBS.map((h) => {
-          const p = pos[h.id];
-          const extra = [...h.sides.map((s) => ({ kind: "side" as const, on: true })), ...ROUTES.filter((r) => r.from === h.id && !r.locked).map((r) => ({ kind: "route" as const, on: isOn(r.key) }))];
-          const dots = [...h.steps.map(() => ({ kind: "step" as const, on: true })), ...extra];
-          const spread = Math.min(34, 6 + dots.length * 3.2);
-          const dim = sel && sel !== h.id;
-          return (
-            <g key={h.id} opacity={dim ? 0.35 : 1} onClick={() => setSel(sel === h.id ? null : h.id)} className="cursor-pointer">
-              {dots.map((d, i) => {
-                const t = dots.length === 1 ? 0 : i / (dots.length - 1) - 0.5;
-                const ang = p.a + t * 2 * spread;
-                const dist = R + 34 + (i % 2) * 16;
-                const x = CX + dist * Math.cos(rad(ang)), y = CY + dist * Math.sin(rad(ang));
-                const r = d.kind === "side" ? 4.2 : 3;
-                return (
-                  <g key={i}>
-                    <line x1={p.x} y1={p.y} x2={x} y2={y} stroke={h.color} strokeOpacity={0.45} strokeWidth="0.8" />
-                    <circle cx={x} cy={y} r={r} fill={d.kind === "route" && !d.on ? "none" : d.kind === "step" ? "#f3e8dc" : h.color} stroke={h.color} strokeWidth={d.kind === "route" && !d.on ? 1 : 0} strokeDasharray={d.kind === "route" && !d.on ? "1.5 1.5" : undefined} />
-                  </g>
-                );
-              })}
-              <circle cx={p.x} cy={p.y} r="26" fill="transparent" />
-              <circle cx={p.x} cy={p.y} r={sel === h.id ? 19 : 16} fill={C.bg} stroke={h.color} strokeWidth={sel === h.id ? 3 : 2} />
-              <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill={h.color} style={{ fontFamily: "ui-monospace, monospace" }}>{h.code}</text>
-              {live.counts[h.id] ? <g><circle cx={p.x + 14} cy={p.y - 14} r="8" fill={h.color} /><text x={p.x + 14} y={p.y - 10.5} textAnchor="middle" fontSize="9" fontWeight="700" fill={C.bg}>{live.counts[h.id]}</text></g> : null}
-              <text x={CX + (R - 36) * Math.cos(rad(p.a))} y={CY + (R - 36) * Math.sin(rad(p.a)) + 3} textAnchor="middle" fontSize="8.5" fontWeight="600" fill={C.muted}>{RING_LABEL[h.id] ?? nodeById(h.id).title}</text>
-            </g>
-          );
-        })}
-        <text x={CX} y={CY - 2} textAnchor="middle" fontSize="26" fontWeight="700" fill={C.text}>{live.loaded ? activeOrders : "…"}</text>
-        <text x={CX} y={CY + 13} textAnchor="middle" fontSize="8.5" fill={C.muted}>നടക്കുന്ന orders</text>
-      </svg>
-      <p className="text-center text-[11px]" style={{ color: C.muted }}>ഒരു number-ൽ തൊട്ടാൽ ആ stage തുറക്കും · ● ചെയ്യുന്ന പണികൾ · ○ off ആയ വഴി</p>
-
-      {hub && (() => {
-        const n = nodeById(hub.id);
-        const here = [...(live.items[hub.id] ?? []), ...hub.sides.flatMap((s) => (live.items[s] ?? []).map((it) => ({ ...it, sub: `${nodeById(s).title} · ${it.sub ?? ""}` })))];
-        const routes = ROUTES.filter((r) => r.from === hub.id || r.to === hub.id || hub.sides.includes(r.from) || hub.sides.includes(r.to));
-        return (
-          <div className="space-y-3 rounded-xl border p-3" style={{ borderColor: hub.color, background: C.panel }}>
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-2xl font-bold leading-none" style={{ color: hub.color }}>{hub.code} <span className="font-sans text-lg" style={{ color: C.text }}>{n.title}</span></p>
-                <p className="mt-1 text-xs" style={{ color: C.muted }}>ആര്: {n.who}{live.counts[hub.id] ? ` · ഇപ്പോൾ ${live.counts[hub.id]}` : ""}</p>
-              </div>
-              <button type="button" aria-label="Close stage" onClick={() => setSel(null)} className="rounded-md p-1.5" style={{ color: C.muted }}><X className="h-4 w-4" /></button>
-            </div>
-            <div className="flex gap-1">{HUBS.map((h) => <span key={h.id} className="h-1 flex-1 rounded-full" style={{ background: h.color, opacity: h.id === hub.id ? 1 : 0.25 }} />)}</div>
-            <p className="text-sm">{n.what}</p>
-            {n.screen && <Link to={n.screen.to} className="inline-flex items-center rounded-md px-3 py-2 text-sm font-medium" style={{ background: hub.color, color: C.bg }}>{n.screen.label} തുറക്കുക<ArrowRight className="ml-1 h-4 w-4" /></Link>}
-            <div>
-              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>ഇവിടെ ചെയ്യുന്നത്</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {hub.steps.map((s, i) => <div key={s} className="rounded-md border px-2 py-1.5 text-xs" style={{ borderColor: C.line, borderRightColor: hub.color, borderRightWidth: 3 }}><span className="mr-1 font-mono" style={{ color: C.muted }}>{String(i + 1).padStart(2, "0")}</span>{s}</div>)}
-              </div>
-            </div>
-            <div>
-              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>വഴികൾ (arrows)</p>
-              <div className="space-y-1.5 text-foreground">{routes.map((r) => <div key={r.key}><p className="mb-0.5 text-[11px]" style={{ color: C.muted }}>{nodeById(r.from).title} →</p>{renderRoute(r)}</div>)}</div>
-            </div>
-            <div>
-              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>ഇപ്പോൾ ഈ stage-ൽ{hub.id === "done" ? " (30 ദിവസം)" : ""}</p>
-              {here.length ? <ul className="space-y-1">{here.slice(0, 8).map((it) => <li key={it.id}><Link to={it.to} className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-sm" style={{ borderColor: C.line }}><span className="min-w-0 truncate">{it.label}<span className="ml-1 text-xs" style={{ color: C.muted }}>{it.sub}</span></span><ArrowRight className="h-3.5 w-3.5 shrink-0" style={{ color: C.muted }} /></Link></li>)}{here.length > 8 && <li className="text-xs" style={{ color: C.muted }}>+{here.length - 8} കൂടി</li>}</ul> : <p className="text-sm" style={{ color: C.muted }}>ഇപ്പോൾ ഒന്നുമില്ല.</p>}
-            </div>
-          </div>
-        );
-      })()}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border p-3" style={{ borderColor: C.line, background: C.panel }}>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>Scoreboard · ഇപ്പോൾ</p>
-          <div className="grid grid-cols-3 gap-1.5">
-            {([["Leads", (live.counts.lead ?? 0) + (live.counts.check ?? 0), "#e07a8a"], ["Quotation", live.counts.quote ?? 0, "#d8c25a"], ["Order", live.counts.order ?? 0, "#6fbf8e"], ["Creditor", live.counts.creditor ?? 0, "#6aa3d8"], ["Billing", live.counts.billing ?? 0, "#8f8fe0"], ["Delivery", live.counts.delivery ?? 0, "#b88ad8"]] as const).map(([l, v, c]) => (
-              <div key={l} className="rounded-md border p-2" style={{ borderColor: C.line }}><p className="text-[10px]" style={{ color: C.muted }}>{l}</p><p className="text-xl font-bold" style={{ color: c }}>{live.loaded ? v : "…"}</p></div>
-            ))}
-          </div>
-        </div>
-        <div className="rounded-xl border p-3" style={{ borderColor: C.line, background: C.panel }}>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>ആരെങ്കിലും ചെയ്യാൻ കാത്തിരിക്കുന്നത്</p>
-          {live.waiting.length ? <ul className="space-y-1.5">{live.waiting.map((w) => <li key={w.key}><Link to={w.to} className="flex items-center justify-between rounded-md border px-2 py-1.5 text-sm" style={{ borderColor: w.tone === "red" ? "#8a3a32" : w.tone === "amber" ? "#8a6a2a" : "#2f6b63" }}><span>{w.label}</span><b style={{ color: w.tone === "red" ? "#f08a7a" : w.tone === "amber" ? "#e5b35a" : "#6fd0c0" }}>{w.count}</b></Link></li>)}</ul> : <p className="text-sm" style={{ color: C.muted }}>{live.loaded ? "ഒന്നും വൈകിയിട്ടില്ല." : "Loading…"}</p>}
-        </div>
+      <div>
+        <p className={label}>ഇവിടെ നിന്നുള്ള വഴികൾ</p>
+        <div className="space-y-1.5">{routes.map((r) => <div key={r.key}>{r.from !== id && <p className="mb-0.5 text-[11px] text-muted-foreground">{nodeById(r.from).title} →</p>}{renderRoute(r)}</div>)}</div>
       </div>
-
-      <div className="rounded-xl border p-3" style={{ borderColor: C.line, background: C.panel }}>
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: C.muted }}>അവസാനം നടന്നത്</p>
-        {live.activity.length ? <ul className="space-y-1">{live.activity.map((a) => <li key={a.id} className="flex gap-2 text-xs"><span className="w-24 shrink-0 font-mono" style={{ color: C.muted }}>{shortDate(a.created_at)}</span><span className="min-w-0"><span className="font-medium">{a.title}</span>{a.body ? <span className="block truncate" style={{ color: C.muted }}>{a.body.split("\n")[0]}</span> : null}</span></li>)}</ul> : <p className="text-sm" style={{ color: C.muted }}>{live.loaded ? "ഒന്നുമില്ല" : "Loading…"}</p>}
+      <div>
+        <p className={label}>ഇപ്പോൾ ഈ stage-ൽ{id === "done" ? " (30 ദിവസം)" : ""}</p>
+        {here.length ? <ul className="space-y-1">{here.slice(0, 8).map((it) => <li key={it.id}><Link to={it.to} className="flex items-center justify-between gap-2 rounded-md border bg-background px-2 py-1.5 text-sm"><span className="min-w-0 truncate">{it.label}<span className="ml-1 text-xs text-muted-foreground">{it.sub}</span></span><ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /></Link></li>)}{here.length > 8 && <li className="text-xs text-muted-foreground">+{here.length - 8} കൂടി</li>}</ul> : <p className="text-sm text-muted-foreground">ഇപ്പോൾ ഒന്നുമില്ല.</p>}
       </div>
     </div>
+  );
+}
+
+/** Things someone has to do now, and the latest events. Shown folded, under the map. */
+export function WaitingAndActivity({ live }: { live: PipelineLive }) {
+  return (
+    <details className="rounded-2xl border bg-card p-3">
+      <summary className="cursor-pointer text-sm font-semibold">ശ്രദ്ധിക്കേണ്ടത്{live.waiting.length ? ` (${live.waiting.reduce((a, w) => a + w.count, 0)})` : ""} · അവസാനം നടന്നത്</summary>
+      <div className="mt-3 space-y-3">
+        {live.waiting.length ? <ul className="space-y-1.5">{live.waiting.map((w) => <li key={w.key}><Link to={w.to} className={cn("flex items-center justify-between rounded-md border px-2 py-1.5 text-sm", w.tone === "red" ? "border-red-300 bg-red-50" : w.tone === "amber" ? "border-amber-300 bg-amber-50" : "border-teal-300 bg-teal-50")}><span>{w.label}</span><b>{w.count}</b></Link></li>)}</ul> : <p className="text-sm text-muted-foreground">ഒന്നും വൈകിയിട്ടില്ല.</p>}
+        {live.activity.length > 0 && <ul className="space-y-1">{live.activity.map((a) => <li key={a.id} className="flex gap-2 text-xs"><span className="w-24 shrink-0 text-muted-foreground">{shortDate(a.created_at)}</span><span className="min-w-0"><span className="font-medium">{a.title}</span>{a.body ? <span className="block truncate text-muted-foreground">{a.body.split("\n")[0]}</span> : null}</span></li>)}</ul>}
+      </div>
+    </details>
   );
 }
