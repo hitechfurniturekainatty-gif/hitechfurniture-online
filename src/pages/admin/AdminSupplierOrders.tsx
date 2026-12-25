@@ -16,7 +16,7 @@ import { addDays, arrivedMessage, indianPhone, lateness, PROGRESS_LABEL, type Me
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 import { creditorPdfForOrder } from "@/lib/creditorOrderPdf";
-import { creditorWaitingReport, groupCreditorQuotations } from "@/lib/creditorQuotationGroups";
+import { creditorDue, creditorReminderText, creditorWaitingReport, creditorWhatsAppUrl, groupCreditorQuotations } from "@/lib/creditorQuotationGroups";
 import { downloadBlob } from "@/lib/downloadBlob";
 import { assignCreditorItems, bulkImportWorkCreditors, creditorKey, loadArchivedWorkCreditors, loadWorkCreditors, registerWorkCreditor, setWorkCreditorArchived, type WorkCreditor } from "@/lib/workCreditors";
 
@@ -605,6 +605,9 @@ function SupplierOrdersPage() {
                         onClick={() => void copy(creditorWaitingReport(c.name, c.rows, orderWhat), "Quotation-wise waiting list copied.")}>
                         <Copy className="mr-1 h-4 w-4" />Copy waiting report
                       </Button>
+                      {c.rows.length > 0 && (c.phone
+                        ? <Button size="sm" asChild className="bg-emerald-700 text-white hover:bg-emerald-800"><a href={creditorWhatsAppUrl(c.phone, creditorReminderText(c.name, c.rows, orderWhat, today))} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-1 h-4 w-4" />WhatsApp reminder</a></Button>
+                        : <Button size="sm" variant="outline" onClick={() => void copy(creditorReminderText(c.name, c.rows, orderWhat, today), "Reminder copied. Creditor-ന്റെ phone ഇല്ല, WhatsApp-ൽ paste ചെയ്യുക.")}><MessageCircle className="mr-1 h-4 w-4" />Reminder copy</Button>)}
                     </div>
                   </div>
 
@@ -639,6 +642,11 @@ function SupplierOrdersPage() {
                               <p className={"text-xs " + (o.expected_on < today ? "font-medium text-destructive" : "text-muted-foreground")}>
                                 Given {fmt(o.ordered_on)} · promised {fmt(o.expected_on)}
                               </p>
+                              {(() => { const d = creditorDue(o.expected_on, today); return (
+                                <p className="text-xs">
+                                  <span className={"mr-1 rounded px-1.5 py-0.5 font-medium " + (d.kind === "late" ? "bg-destructive/10 text-destructive" : d.kind === "today" ? "bg-amber-100 text-amber-900" : d.kind === "soon" ? "bg-amber-50 text-amber-800" : "bg-muted text-muted-foreground")}>{d.label}</span>
+                                  <span className="text-muted-foreground">Customer delivery: {o.quotations?.expected_delivery_date ? fmt(o.quotations.expected_delivery_date) : "date not set"}</span>
+                                </p>); })()}
                               <FollowLine o={o} today={today} />
                             </div>
                             <ProgressBadge p={o.progress} />
