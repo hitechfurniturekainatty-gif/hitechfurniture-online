@@ -44,6 +44,7 @@ type Order = {
   status: SupplierOrderStatus; received_on: string | null; note: string | null; created_at: string;
   progress: SupplierProgress; supplier_phone: string | null; last_followup_on: string | null; followup_note: string | null;
   next_followup_on: string | null; planned_delivery_on: string | null; customer_told_at: string | null;
+  details_sent_at?: string | null; details_sent_by?: string | null;
   quotations: { quotation_id: string | null; party_name: string | null; party_place: string | null; party_phone: string | null; expected_delivery_date: string | null } | null;
   quotation_items: { description: string | null; item_image_url: string | null; catalog_image_url: string | null; sketch_url: string | null; fulfillment_route?: string | null; stock_decision?: string | null } | null;
   products: { product_name: string | null; primary_image_url: string | null } | null;
@@ -219,7 +220,7 @@ function SupplierOrdersPage() {
     const [a, b, c, directory] = await Promise.all([
       db.rpc("custom_items_not_ordered"),
       db.from("supplier_orders")
-        .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,progress,supplier_phone,last_followup_on,followup_note,next_followup_on,planned_delivery_on,customer_told_at,quotations(quotation_id,party_name,party_place,party_phone,expected_delivery_date),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
+        .select("id,quotation_id,quotation_item_id,product_id,supplier_name,item_text,qty,ordered_on,expected_on,status,received_on,note,created_at,progress,supplier_phone,last_followup_on,followup_note,next_followup_on,planned_delivery_on,customer_told_at,details_sent_at,details_sent_by,quotations(quotation_id,party_name,party_place,party_phone,expected_delivery_date),quotation_items(description,item_image_url,catalog_image_url,sketch_url,fulfillment_route,stock_decision),products(product_name,primary_image_url)")
         .or(`status.eq.ordered,updated_at.gte.${since},and(status.eq.received,customer_told_at.is.null,quotation_id.not.is.null)`)
         .order("expected_on", { ascending: true }).limit(500),
       db.rpc("stock_items_to_buy"),
@@ -419,6 +420,25 @@ function SupplierOrdersPage() {
     next: addDays(today, o.progress === "ready" ? 1 : 2),
   });
 
+  // "Details sent to creditor" tick for one quotation + creditor (who and when are saved).
+  const [staffNames, setStaffNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await db.from("profiles").select("user_id,display_name");
+        setStaffNames(Object.fromEntries(((data ?? []) as { user_id: string; display_name: string | null }[]).map((p) => [p.user_id, p.display_name || "Staff"])));
+      } catch { /* names are only a label; the tick still works without them */ }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const markSent = async (quoteId: string | null, supplier: string, sent: boolean) => {
+    const key = `sent:${quoteId}:${supplier}`;
+    setBusy(key);
+    const { error } = await db.rpc("mark_creditor_details_sent", { p_quote: quoteId, p_supplier: supplier, p_sent: sent });
+    setBusy(null);
+    if (error) return toast.error(error.message);
+    toast.success(sent ? "Details അയച്ചു എന്ന് രേഖപ്പെടുത്തി" : "Tick മാറ്റി");
+    await load();
+  };
   const copy = async (text: string, ok: string) => {
     try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("Copy ചെയ്യാൻ പറ്റിയില്ല"); }
   };
@@ -599,6 +619,7 @@ function SupplierOrdersPage() {
                     {c.ready > 0 && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">{c.ready} ready, bring it</Badge>}
                     {c.late > 0 && <Badge variant="destructive">{c.late} late</Badge>}
                     {c.due > 0 && <Badge variant="outline" className="border-amber-400 text-amber-800 dark:text-amber-300">Call today</Badge>}
+                    {(() => { const n = groupCreditorQuotations(c.rows).filter((g) => g.waiting.some((o) => !o.details_sent_at)).length; return n > 0 ? <Badge className="bg-amber-500 text-white hover:bg-amber-500">📤 {n} quotation details അയക്കാനുണ്ട്</Badge> : null; })()}
                     <div className="ml-auto flex gap-1">
                       {c.phone && <Button size="sm" variant="outline" asChild><a href={`tel:${c.phone}`}><Phone className="mr-1 h-4 w-4" />Call</a></Button>}
                       <Button disabled={!c.rows.length} size="sm" variant="outline"
@@ -623,6 +644,21 @@ function SupplierOrdersPage() {
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
+                          {group.waiting.length > 0 && (() => {
+                            const unsent = group.waiting.filter((o) => !o.details_sent_at);
+                            const sentRow = group.waiting.find((o) => o.details_sent_at);
+                            const key = `sent:${group.quoteId}:${c.name}`;
+                            return unsent.length
+                              ? <Button type="button" size="sm" className="bg-amber-500 text-white hover:bg-amber-600" disabled={busy === key}
+                                  aria-label={"Details sent to " + c.name + " for " + group.reference}
+                                  onClick={() => void markSent(group.quoteId, c.name, true)}>
+                                  <CheckCircle2 className="mr-1 h-4 w-4" />{sentRow ? `പുതിയ ${unsent.length} item അയച്ചു` : "Details അയച്ചു"}
+                                </Button>
+                              : <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />അയച്ചു · {sentRow?.details_sent_at ? new Date(sentRow.details_sent_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}{sentRow?.details_sent_by && staffNames[sentRow.details_sent_by] ? ` · ${staffNames[sentRow.details_sent_by]}` : ""}
+                                  <button type="button" className="ml-1 underline" disabled={busy === key} onClick={() => void markSent(group.quoteId, c.name, false)}>Undo</button>
+                                </span>;
+                          })()}
                           <Badge variant="secondary">{group.waiting.length} waiting</Badge>
                           <Badge variant="outline">{group.received.length} received</Badge>
                           {group.quoteId && [...group.waiting, ...group.received].some(o => o.quotation_item_id) && (

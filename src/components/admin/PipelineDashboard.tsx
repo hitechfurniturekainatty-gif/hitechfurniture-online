@@ -36,7 +36,7 @@ export function usePipelineLive(): PipelineLive {
       const [qs, ls, so, pn] = await Promise.all([
         db.from("quotations").select("id,quotation_id,party_name,party_place,status,commercial_status,pipeline_stage,confirmed_at,delivered_at,billed_at,document_type,expected_delivery_date,updated_at").is("deleted_at", null).neq("commercial_status", "lead").order("updated_at", { ascending: false }).limit(5000),
         db.from("sales_leads").select("id,lead_code,customer_name,customer_place,status,converted_quotation_id,duplicate_of,next_follow_up_at,source,created_at").is("deleted_at", null).order("created_at", { ascending: false }).limit(5000),
-        db.from("supplier_orders").select("id,quotation_id,supplier_name,item_text,expected_on,next_followup_on,received_on,status").is("received_on", null).limit(5000),
+        db.from("supplier_orders").select("id,quotation_id,supplier_name,item_text,expected_on,next_followup_on,received_on,status,details_sent_at").is("received_on", null).limit(5000),
         db.from("pipeline_notifications").select("id,title,body,created_at").order("created_at", { ascending: false }).limit(8),
       ]);
       const items: Partial<Record<NodeId, Item[]>> = {};
@@ -71,12 +71,14 @@ export function usePipelineLive(): PipelineLive {
       for (const l of leads) if (["lost", "cancelled"].includes(l.status) && new Date(l.created_at).getTime() >= monthAgo) add("lost", { id: l.id, label: l.customer_name || "Customer", sub: l.lead_code, to: `/admin/leads?open=${l.id}` });
       const srcMap: Record<string, number> = {};
       for (const l of leads) if (new Date(l.created_at).getTime() >= monthAgo) srcMap[l.source] = (srcMap[l.source] ?? 0) + 1;
+      const unsentJobs = new Set((so.data ?? []).filter((s: any) => s.status === "ordered" && !s.details_sent_at).map((s: any) => `${s.quotation_id}|${String(s.supplier_name).trim().toLowerCase()}`)).size;
       const creditorLate = (so.data ?? []).filter((s: any) => (s.next_followup_on || s.expected_on) && (s.next_followup_on || s.expected_on) <= today).length;
       const counts = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v!.length])) as Partial<Record<NodeId, number>>;
       const waiting: Waiting[] = [
         { key: "follow", label: "Lead follow-up സമയം കഴിഞ്ഞു", count: followLate, to: "/admin/leads", tone: "red" as const },
         { key: "check", label: "Check round കാത്തിരിക്കുന്ന leads", count: counts.lead ?? 0, to: "/admin/leads", tone: "amber" as const },
-        { key: "creditor", label: "Creditor-നെ ഇന്ന് വിളിക്കണം", count: creditorLate, to: "/admin/incoming", tone: "red" as const },
+        { key: "unsent", label: "Creditor-ന് details അയച്ചതായി tick ഇല്ല", count: unsentJobs, to: "/admin/supplier-orders?tab=creditor", tone: "amber" as const },
+        { key: "creditor", label: "Creditor-നെ ഇന്ന് വിളിക്കണം", count: creditorLate, to: "/admin/supplier-orders?tab=creditor", tone: "red" as const },
         { key: "bill", label: "ബിൽ ചെയ്യാൻ ready", count: readyToBill, to: "/admin/billing", tone: "teal" as const },
         { key: "late", label: "Delivery തീയതി കഴിഞ്ഞ orders", count: deliveryLate, to: "/admin/order-board", tone: "red" as const },
       ].filter((w) => w.count > 0);
