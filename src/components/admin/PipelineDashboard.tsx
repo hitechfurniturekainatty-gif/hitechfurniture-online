@@ -93,6 +93,8 @@ export function usePipelineLive(): PipelineLive {
 
 const C = { bg: "#17110c", panel: "#211913", line: "#3a2c20", text: "#f3e8dc", muted: "#a89582" };
 const CX = 200, CY = 200, R = 112;
+// Short names inside the ring so neighbouring stages do not overlap on a phone; the stage panel shows the full name.
+const RING_LABEL: Partial<Record<NodeId, string>> = { lead: "Lead", check: "Check", quote: "Quotation", order: "Order", shop: "Shop stock", creditor: "Creditor", billing: "Billing", delivery: "Delivery", done: "Delivered" };
 const rad = (d: number) => (d * Math.PI) / 180;
 
 export function PipelineDashboard({ live, isOn, renderRoute }: { live: PipelineLive; isOn: (k: RouteKey) => boolean; renderRoute: (r: PipelineRoute) => ReactNode }) {
@@ -156,7 +158,7 @@ export function PipelineDashboard({ live, isOn, renderRoute }: { live: PipelineL
               <circle cx={p.x} cy={p.y} r={sel === h.id ? 19 : 16} fill={C.bg} stroke={h.color} strokeWidth={sel === h.id ? 3 : 2} />
               <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill={h.color} style={{ fontFamily: "ui-monospace, monospace" }}>{h.code}</text>
               {live.counts[h.id] ? <g><circle cx={p.x + 14} cy={p.y - 14} r="8" fill={h.color} /><text x={p.x + 14} y={p.y - 10.5} textAnchor="middle" fontSize="9" fontWeight="700" fill={C.bg}>{live.counts[h.id]}</text></g> : null}
-              <text x={CX + (R - 36) * Math.cos(rad(p.a))} y={CY + (R - 36) * Math.sin(rad(p.a)) + 3} textAnchor="middle" fontSize="8.5" fontWeight="600" fill={C.muted}>{nodeById(h.id).title}</text>
+              <text x={CX + (R - 36) * Math.cos(rad(p.a))} y={CY + (R - 36) * Math.sin(rad(p.a)) + 3} textAnchor="middle" fontSize="8.5" fontWeight="600" fill={C.muted}>{RING_LABEL[h.id] ?? nodeById(h.id).title}</text>
             </g>
           );
         })}
