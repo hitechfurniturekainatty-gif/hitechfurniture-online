@@ -1,3 +1,4 @@
+import { allUrls } from "@/lib/firstUrl";
 import { useEffect, useState } from "react";
 import { productImgProps } from "@/lib/productImage";
 import { useParams } from "react-router-dom";
@@ -292,14 +293,16 @@ const SharedQuotationView = ({ hideAmounts = false }: { hideAmounts?: boolean } 
                             <p className="font-semibold text-slate-900">{it.description}</p>
                             {it.item_notes?.trim() && <p className="mt-1 whitespace-pre-line text-[11.5px] leading-snug text-slate-600">{it.item_notes}</p>}
                             {it.catalog_text && <p className="mt-0.5 text-[11.5px] text-slate-500">Ref: {it.catalog_text}</p>}
-                            {(it.measurement_image_url || it.sketch_url || reference || sitePics.length > 0) && (
+                            {(it.measurement_image_url || it.sketch_url || reference || sitePics.length > 0 || allUrls(it.item_image_url).length > 1 || allUrls(it.catalog_image_url).length > 1) && (
                               <div className="mt-2 flex flex-wrap items-end gap-1.5">
-                                {it.measurement_image_url && <Thumb src={it.measurement_image_url} label="measurement" size="h-11 w-11" />}
+                                {allUrls(it.measurement_image_url).map((u, k) => <Thumb key={`m-${k}`} src={u} label={`measurement ${k + 1}`} size="h-11 w-11" />)}
+                                {allUrls(it.item_image_url).filter((u) => u !== photos.main).map((u, k) => <Thumb key={`i-${k}`} src={u} label={`photo ${k + 2}`} size="h-11 w-11" />)}
+                                {!photos.reference && allUrls(it.catalog_image_url).filter((u) => u !== photos.main).map((u, k) => <Thumb key={`c-${k}`} src={u} label={`catalog photo ${k + 2}`} size="h-11 w-11" />)}
                                 {it.sketch_url && <Thumb src={it.sketch_url} label="sketch" size="h-11 w-11" />}
-                                {sitePics.slice(0, 4).map((u, k) => <Thumb key={k} src={u} label={`site photo ${k + 1}`} size="h-11 w-11" />)}
+                                {sitePics.map((u, k) => <Thumb key={k} src={u} label={`site photo ${k + 1}`} size="h-11 w-11" />)}
                                 {reference && (
-                                  <span className="flex items-center gap-1">
-                                    <Thumb src={reference} label="reference" size="h-11 w-11" />
+                                  <span className="flex flex-wrap items-center gap-1">
+                                    {allUrls(it.catalog_image_url).map((u, k) => <Thumb key={`r-${k}`} src={u} label={`reference ${k + 1}`} size="h-11 w-11" />)}
                                     <span className="max-w-[7rem] text-[10px] italic leading-tight text-amber-700">{REFERENCE_LABEL}</span>
                                   </span>
                                 )}

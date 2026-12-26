@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Loader2, Image as ImageIcon, Ruler, Hash, FileText, Camera } from "lucide-react";
 import { jobStatusLabel, jobStatusTone } from "@/pages/admin/AdminWorkerDetail";
-import { firstUrl } from "@/lib/firstUrl";
+import { firstUrl, allUrls } from "@/lib/firstUrl";
 import { isCustomItem } from "@/lib/orderPhotoGate";
 
 type ItemFull = {
@@ -170,14 +170,19 @@ const WorkerJobView = () => {
 
               <div className="space-y-3 p-3">
                 {/* Big main image */}
-                {firstUrl(it.item_image_url) ? (
-                  <button
-                    type="button"
-                    onClick={() => setZoomImage(firstUrl(it.item_image_url)!)}
-                    className="block w-full overflow-hidden rounded-lg border border-border bg-background"
-                  >
-                    <img src={firstUrl(it.item_image_url)!} alt={it.description} className="h-auto w-full object-contain" loading="lazy" />
-                  </button>
+                {allUrls(it.item_image_url).length > 0 ? (
+                  <div className="space-y-2">
+                    {allUrls(it.item_image_url).map((u, k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setZoomImage(u)}
+                        className="block w-full overflow-hidden rounded-lg border border-border bg-background"
+                      >
+                        <img src={u} alt={`${it.description} ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
                 ) : (
                   <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted">
                     <ImageIcon className="h-8 w-8 text-muted-foreground" />
@@ -195,15 +200,16 @@ const WorkerJobView = () => {
                         {it.measurement}
                       </p>
                     )}
-                    {it.measurement_image_url && (
+                    {allUrls(it.measurement_image_url).map((u, k) => (
                       <button
+                        key={k}
                         type="button"
-                        onClick={() => setZoomImage(it.measurement_image_url!)}
+                        onClick={() => setZoomImage(u)}
                         className="mt-2 block w-full overflow-hidden rounded border border-amber-200 bg-white"
                       >
-                        <img src={it.measurement_image_url} alt="Measurement" className="h-auto w-full object-contain" loading="lazy" />
+                        <img src={u} alt={`Measurement ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 )}
 
@@ -230,15 +236,16 @@ const WorkerJobView = () => {
                     {it.catalog_text && (
                       <p className="whitespace-pre-line text-sm">{it.catalog_text}</p>
                     )}
-                    {it.catalog_image_url && (
+                    {allUrls(it.catalog_image_url).map((u, k) => (
                       <button
+                        key={k}
                         type="button"
-                        onClick={() => setZoomImage(it.catalog_image_url!)}
+                        onClick={() => setZoomImage(u)}
                         className="mt-2 block w-full overflow-hidden rounded border border-border bg-white"
                       >
-                        <img src={it.catalog_image_url} alt="Catalog" className="h-auto w-full object-contain" loading="lazy" />
+                        <img src={u} alt={`Catalog ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 )}
 

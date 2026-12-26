@@ -11,3 +11,6 @@ export const firstUrl = (value: string | null | undefined): string | null => {
   const first = value.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
   return first ?? null;
 };
+/** Every URL in a multi-photo column (newline separated), in order, blanks removed. */
+export const allUrls = (value: string | null | undefined): string[] =>
+  (value ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);

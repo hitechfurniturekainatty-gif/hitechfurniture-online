@@ -1,3 +1,4 @@
+import { allUrls } from "@/lib/firstUrl";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -106,10 +107,14 @@ const SharedJobView = () => {
                 </span>
               </div>
               <div className="space-y-3 p-3">
-                {it.item_image_url ? (
-                  <button type="button" onClick={() => setZoom(it.item_image_url!)} className="block w-full overflow-hidden rounded-lg border border-border bg-background">
-                    <img src={it.item_image_url} alt={it.description ?? ""} className="h-auto w-full object-contain" loading="lazy" />
-                  </button>
+                {allUrls(it.item_image_url).length > 0 ? (
+                  <div className="space-y-2">
+                    {allUrls(it.item_image_url).map((u, k) => (
+                      <button key={k} type="button" onClick={() => setZoom(u)} className="block w-full overflow-hidden rounded-lg border border-border bg-background">
+                        <img src={u} alt={`${it.description ?? ""} ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
                 ) : (
                   <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-border bg-muted">
                     <ImageIcon className="h-8 w-8 text-muted-foreground" />
@@ -121,11 +126,11 @@ const SharedJobView = () => {
                       <Ruler className="h-3 w-3" /> Measurement
                     </p>
                     {it.measurement && <p className="whitespace-pre-line text-base font-medium">{it.measurement}</p>}
-                    {it.measurement_image_url && (
-                      <button type="button" onClick={() => setZoom(it.measurement_image_url!)} className="mt-2 block w-full overflow-hidden rounded bg-white">
-                        <img src={it.measurement_image_url} alt="Measurement" className="h-auto w-full object-contain" loading="lazy" />
+                    {allUrls(it.measurement_image_url).map((u, k) => (
+                      <button key={k} type="button" onClick={() => setZoom(u)} className="mt-2 block w-full overflow-hidden rounded bg-white">
+                        <img src={u} alt={`Measurement ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 )}
                 {it.sketch_url && (
@@ -142,11 +147,11 @@ const SharedJobView = () => {
                       <FileText className="h-3 w-3" /> Catalog reference
                     </p>
                     {it.catalog_text && <p className="whitespace-pre-line text-sm">{it.catalog_text}</p>}
-                    {it.catalog_image_url && (
-                      <button type="button" onClick={() => setZoom(it.catalog_image_url!)} className="mt-2 block w-full overflow-hidden rounded border border-border bg-white">
-                        <img src={it.catalog_image_url} alt="Catalog" className="h-auto w-full object-contain" loading="lazy" />
+                    {allUrls(it.catalog_image_url).map((u, k) => (
+                      <button key={k} type="button" onClick={() => setZoom(u)} className="mt-2 block w-full overflow-hidden rounded border border-border bg-white">
+                        <img src={u} alt={`Catalog ${k + 1}`} className="h-auto w-full object-contain" loading="lazy" />
                       </button>
-                    )}
+                    ))}
                   </div>
                 )}
                 {sitePics.length > 0 && (

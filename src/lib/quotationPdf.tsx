@@ -102,6 +102,8 @@ export type QuotationItemPdf = {
   catalog_images?: string[];
   sketch_data_uri?: string | null;
   site_photos_data?: string[];
+  /** Set internally: every other photo of the item (2nd, 3rd ...), as data URIs. */
+  item_images_extra?: string[];
   quantity: number;
   unit_price: number;
   amount: number;
@@ -272,6 +274,13 @@ export const QuotationDoc = ({ q, assets }: { q: QuotationPdfData; assets?: Part
             </View>
             <View style={[styles.td, { width: cols.img, alignItems: "center", justifyContent: "center" }]}>
               {it.item_image_url && it.item_image_url.startsWith("data:") ? <Image src={it.item_image_url} style={styles.tdImg} /> : <Text style={{ fontSize: 10, color: "#B8A594" }}>-</Text>}
+              {(it.item_images_extra ?? []).length > 0 && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 3, gap: 2, justifyContent: "center" }}>
+                  {(it.item_images_extra ?? []).map((src, k) => (
+                    <Image key={`x-${k}`} src={src} style={{ width: 28, height: 28, objectFit: "contain" }} />
+                  ))}
+                </View>
+              )}
             </View>
             <View style={[styles.td, { width: cols.meas }]}>
               {it.measurement ? <Text style={{ fontSize: 11 }}>{it.measurement}</Text> : <Text style={{ fontSize: 10, color: "#B8A594" }}>-</Text>}
@@ -630,10 +639,12 @@ export async function generateQuotationPdf(q: QuotationPdfData, options: PdfRend
     q.items.map(async (it) => {
       const measUrls = splitUrls(it.measurement_image_url);
       const photos = itemPhotoRoles(it);
-      // Catalog photo used as the product in the Image column: do not repeat it.
-      const catUrls = photos.reference ? splitUrls(it.catalog_image_url) : [];
+      // 26 Dec 2026: every photo of an item goes into the PDF, not only the first one.
+      // The photo used in the Image column is not repeated; all others are shown.
+      const catUrls = splitUrls(it.catalog_image_url).filter((u) => u !== photos.main);
+      const extraItemUrls = splitUrls(it.item_image_url).filter((u) => u !== photos.main);
       const siteUrls = splitUrls(it.site_photos ?? null);
-      const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri] = await Promise.all([
+      const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri, extraDataUris] = await Promise.all([
         Promise.all(measUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
           arr.filter((u): u is string => !!u)
         ),
@@ -645,6 +656,9 @@ export async function generateQuotationPdf(q: QuotationPdfData, options: PdfRend
         ),
         toDataUri(photos.main, imageOptions),
         toDataUri(it.sketch_url ?? null, imageOptions),
+        Promise.all(extraItemUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
+          arr.filter((u): u is string => !!u && u.startsWith("data:"))
+        ),
       ]);
       return {
         ...it,
@@ -656,6 +670,7 @@ export async function generateQuotationPdf(q: QuotationPdfData, options: PdfRend
         catalog_is_reference: !!photos.reference,
         sketch_data_uri: sketchUri,
         site_photos_data: siteDataUris,
+        item_images_extra: extraDataUris,
       };
     })
   );
@@ -746,6 +761,8 @@ export type JobWorkPdfData = {
     catalog_images?: string[];
     sketch_data_uri?: string | null;
     site_photos_data?: string[];
+  /** Set internally: every other photo of the item (2nd, 3rd ...), as data URIs. */
+  item_images_extra?: string[];
     quantity: number;
   }[];
 };
@@ -816,6 +833,15 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
                   <Text style={jwStyles.photoEmpty}>No photo</Text>
                 )}
               </View>
+              {(it.item_images_extra ?? []).length > 0 && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 3, gap: 3, width: 80 }}>
+                  {(it.item_images_extra ?? []).map((src, k) => (
+                    <View key={`x-${k}`} style={{ width: 38, height: 38, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" }}>
+                      <Image src={src} style={{ width: 35, height: 35, objectFit: "contain" }} />
+                    </View>
+                  ))}
+                </View>
+              )}
             </View>
             <View style={[jwStyles.td, { width: JW_COLS.meas }]}>
               {it.measurement ? (
@@ -911,7 +937,9 @@ export async function generateJobWorkPdf(d: JobWorkPdfData, options: PdfRenderOp
       // Custom (made-to-order) item: the catalog photo is not the piece — keep it off the job card.
       const catUrls = isCustomItem(it) && d.recipient !== "creditor" ? [] : splitUrls(it.catalog_image_url);
       const siteUrls = splitUrls(it.site_photos ?? null);
-      const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri] = await Promise.all([
+      // 26 Dec 2026: all item photos go to the worker / creditor, not only the first one.
+      const itemUrls = splitUrls(it.item_image_url);
+      const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri, extraDataUris] = await Promise.all([
         Promise.all(measUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
           arr.filter((u): u is string => !!u)
         ),
@@ -923,6 +951,9 @@ export async function generateJobWorkPdf(d: JobWorkPdfData, options: PdfRenderOp
         ),
         toDataUri(firstUrl(it.item_image_url), imageOptions),
         toDataUri(it.sketch_url ?? null, imageOptions),
+        Promise.all(itemUrls.slice(1).map((u) => toDataUri(u, imageOptions))).then((arr) =>
+          arr.filter((u): u is string => !!u && u.startsWith("data:"))
+        ),
       ]);
       return {
         ...it,
@@ -933,6 +964,7 @@ export async function generateJobWorkPdf(d: JobWorkPdfData, options: PdfRenderOp
         catalog_images: catDataUris,
         sketch_data_uri: sketchUri,
         site_photos_data: siteDataUris,
+        item_images_extra: extraDataUris,
       };
     })
   );
