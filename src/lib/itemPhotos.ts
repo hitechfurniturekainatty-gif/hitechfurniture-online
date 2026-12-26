@@ -8,7 +8,7 @@
 //  * Custom items (made to order): the catalog photo is never the product. It is
 //    shown only on the quotation as a reference, and hidden on delivery notes,
 //    worker jobs, warehouse and supplier orders (use `workPhotoCatalog`).
-import { firstUrl } from "@/lib/firstUrl";
+import { allUrls, firstUrl } from "@/lib/firstUrl";
 import { isCustomItem, type PhotoGateItem } from "@/lib/orderPhotoGate";
 
 export const REFERENCE_LABEL = "Reference only – not final model";
@@ -18,15 +18,27 @@ export type ItemPhotoRoles = {
   main: string | null;
   /** Catalog photo to show small with REFERENCE_LABEL (null = none). */
   reference: string | null;
+  /** Every other staff photo of the item (cloth / fabric swatches etc.), after `main`. */
+  extras: string[];
+  /** Every catalog photo shown small with REFERENCE_LABEL (first one = `reference`). */
+  references: string[];
 };
 
 export function itemPhotoRoles(it: PhotoGateItem): ItemPhotoRoles {
-  const staff = firstUrl(it.item_image_url);
-  const catalog = firstUrl(it.catalog_image_url);
+  const staffAll = allUrls(it.item_image_url);
+  const catalogAll = allUrls(it.catalog_image_url);
+  const staff = staffAll[0] ?? firstUrl(it.item_image_url);
+  const catalog = catalogAll[0] ?? firstUrl(it.catalog_image_url);
   const sketch = firstUrl(it.sketch_url);
-  if (staff) return { main: staff, reference: catalog };
-  if (catalog && !sketch && !isCustomItem(it)) return { main: catalog, reference: null };
-  return { main: null, reference: catalog };
+  if (staff) {
+    const refs = catalogAll.filter((u) => u !== staff);
+    return { main: staff, reference: refs[0] ?? null, extras: staffAll.slice(1), references: refs };
+  }
+  if (catalog && !sketch && !isCustomItem(it)) {
+    // The first catalog photo is the product; any further catalog photos are extra views.
+    return { main: catalog, reference: null, extras: catalogAll.slice(1), references: [] };
+  }
+  return { main: null, reference: catalog, extras: [], references: catalogAll };
 }
 
 /** Catalog photo for shop-floor documents: hidden for custom items. */

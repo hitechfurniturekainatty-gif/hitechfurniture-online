@@ -39,6 +39,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { shareFilesNative } from "@/lib/nativeShare";
 import { ReceiptText, Share2, Star } from "lucide-react";
 import { itemPhotoRoles, REFERENCE_LABEL } from "@/lib/itemPhotos";
+import { allUrls } from "@/lib/firstUrl";
 import { lazyImport } from "@/lib/lazyImport";
 import { assignCreditorItems, eligibleCreditorItem, loadItemMakers, type ItemMaker } from "@/lib/workCreditors";
 import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
@@ -774,8 +775,9 @@ const AdminQuotationPreview = () => {
               const amt = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
               const photos = itemPhotoRoles(it);
               const hero = photos.main;
-              const sitePics = (it.site_photos ?? "")
-                .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+              const sitePics = allUrls(it.site_photos);
+              const measurePics = allUrls(it.measurement_image_url);
+              const sketchPics = allUrls(it.sketch_url);
               return (
                 <article key={it.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                   <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
@@ -800,6 +802,16 @@ const AdminQuotationPreview = () => {
                       </div>
                     )}
 
+                    {photos.extras.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {photos.extras.map((u, k) => (
+                          <button key={k} type="button" onClick={() => setZoomImage(u)} className="aspect-square overflow-hidden rounded border border-slate-200 bg-white">
+                            <img src={u} alt={`${it.description} photo ${k + 2}`} loading="lazy" className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {(it.measurement || it.measurement_image_url) && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-950">
                         <p className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide">
@@ -808,11 +820,11 @@ const AdminQuotationPreview = () => {
                         {it.measurement && (
                           <p className="whitespace-pre-line text-base font-medium leading-snug">{it.measurement}</p>
                         )}
-                        {it.measurement_image_url && (
-                          <button type="button" onClick={() => setZoomImage(it.measurement_image_url!)} className="mt-2 block w-full overflow-hidden rounded border border-amber-200 bg-white">
-                            <img src={it.measurement_image_url} alt="Measurement" loading="lazy" className="h-auto w-full object-contain" />
+                        {measurePics.map((u, k) => (
+                          <button key={k} type="button" onClick={() => setZoomImage(u)} className="mt-2 block w-full overflow-hidden rounded border border-amber-200 bg-white">
+                            <img src={u} alt={`Measurement ${k + 1}`} loading="lazy" className="h-auto w-full object-contain" />
                           </button>
-                        )}
+                        ))}
                       </div>
                     )}
 
@@ -822,23 +834,27 @@ const AdminQuotationPreview = () => {
                           <FileText className="h-3 w-3" /> Catalog reference
                         </p>
                         {!q.ob_quote_no && it.catalog_text && <p className="whitespace-pre-line text-sm text-slate-700">{it.catalog_text}</p>}
-                        {photos.reference && (
-                          <div className="mt-2 flex items-center gap-2">
-                            <button type="button" onClick={() => setZoomImage(photos.reference!)} className="h-16 w-16 shrink-0 overflow-hidden rounded border border-slate-200 bg-white">
-                              <img src={photos.reference} alt="Reference" loading="lazy" className="h-full w-full object-contain" />
-                            </button>
+                        {photos.references.length > 0 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {photos.references.map((u, k) => (
+                              <button key={k} type="button" onClick={() => setZoomImage(u)} className="h-16 w-16 shrink-0 overflow-hidden rounded border border-slate-200 bg-white">
+                                <img src={u} alt={`Reference ${k + 1}`} loading="lazy" className="h-full w-full object-contain" />
+                              </button>
+                            ))}
                             <span className="text-xs italic text-amber-700">{REFERENCE_LABEL}</span>
                           </div>
                         )}
                       </div>
                     )}
 
-                    {it.sketch_url && (
-                      <div className="rounded-lg border border-slate-200 bg-white p-2">
+                    {sketchPics.length > 0 && (
+                      <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Sketch</p>
-                        <button type="button" onClick={() => setZoomImage(it.sketch_url!)} className="block w-full overflow-hidden rounded border border-slate-200 bg-white">
-                          <img src={it.sketch_url} alt="Sketch" loading="lazy" className="h-auto w-full object-contain" />
-                        </button>
+                        {sketchPics.map((u, k) => (
+                          <button key={k} type="button" onClick={() => setZoomImage(u)} className="block w-full overflow-hidden rounded border border-slate-200 bg-white">
+                            <img src={u} alt={`Sketch ${k + 1}`} loading="lazy" className="h-auto w-full object-contain" />
+                          </button>
+                        ))}
                       </div>
                     )}
 
@@ -889,6 +905,14 @@ const AdminQuotationPreview = () => {
                 {items.map((it, idx) => {
                   const amt = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
                   const photos = itemPhotoRoles(it);
+                  const measurePics = allUrls(it.measurement_image_url);
+                  const sketchPics = allUrls(it.sketch_url);
+                  const sitePics = allUrls(it.site_photos);
+                  const thumb = (u: string, alt: string, k: number) => (
+                    <button key={`${alt}-${k}`} type="button" onClick={() => setZoomImage(u)} className="h-12 w-12 shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-50">
+                      <img src={u} alt={alt} loading="lazy" className="h-full w-full object-contain" />
+                    </button>
+                  );
                   return (
                     <tr key={it.id} className="border-t border-[#E6CDB5] align-top odd:bg-white even:bg-[#FDF6EE]">
                       <td className="px-3 py-3 text-left text-slate-500 tabular-nums">{idx + 1}</td>
@@ -896,31 +920,47 @@ const AdminQuotationPreview = () => {
                         <p className="font-medium text-slate-900">{it.description}</p>
                         {mergedQuotationItemNotes(q.ob_quote_no, it) && <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600">{mergedQuotationItemNotes(q.ob_quote_no, it)}</p>}
                         {!q.ob_quote_no && it.catalog_text && <p className="mt-0.5 text-xs text-slate-500">Ref: {it.catalog_text}</p>}
-                        {(it.measurement_image_url || photos.reference) && (
-                          <div className="mt-2 flex items-end gap-2">
-                            {it.measurement_image_url && (
-                              <div className="h-12 w-12 overflow-hidden rounded border border-slate-200 bg-slate-50">
-                                <img src={it.measurement_image_url} alt="Measurement" loading="lazy" className="h-full w-full object-contain" />
-                              </div>
-                            )}
-                            {photos.reference && (
-                              <div className="flex items-center gap-1.5">
-                                <div className="h-12 w-12 overflow-hidden rounded border border-slate-200 bg-slate-50">
-                                  <img src={photos.reference} alt="Reference" loading="lazy" className="h-full w-full object-contain" />
-                                </div>
-                                <span className="max-w-[7rem] text-[10px] italic leading-tight text-amber-700">{REFERENCE_LABEL}</span>
-                              </div>
-                            )}
+                        {measurePics.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Measurement</p>
+                            <div className="mt-0.5 flex flex-wrap gap-1.5">{measurePics.map((u, k) => thumb(u, `Measurement ${k + 1}`, k))}</div>
+                          </div>
+                        )}
+                        {photos.references.length > 0 && (
+                          <div className="mt-2">
+                            <div className="flex flex-wrap items-end gap-1.5">{photos.references.map((u, k) => thumb(u, `Reference ${k + 1}`, k))}</div>
+                            <span className="text-[10px] italic leading-tight text-amber-700">{REFERENCE_LABEL}</span>
+                          </div>
+                        )}
+                        {sketchPics.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Sketch</p>
+                            <div className="mt-0.5 flex flex-wrap gap-1.5">{sketchPics.map((u, k) => thumb(u, `Sketch ${k + 1}`, k))}</div>
+                          </div>
+                        )}
+                        {sitePics.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Site photos ({sitePics.length})</p>
+                            <div className="mt-0.5 flex flex-wrap gap-1.5">{sitePics.map((u, k) => thumb(u, `Site ${k + 1}`, k))}</div>
                           </div>
                         )}
                       </td>
                       <td className="px-3 py-3">
                         {photos.main ? (
-                          <div className="h-16 w-16 overflow-hidden rounded border border-slate-200 bg-slate-50">
+                          <button type="button" onClick={() => setZoomImage(photos.main!)} className="block h-16 w-16 overflow-hidden rounded border border-slate-200 bg-slate-50">
                             <img src={photos.main} alt="" loading="lazy" className="h-full w-full object-contain" />
-                          </div>
+                          </button>
                         ) : (
                           <div className="h-16 w-16 rounded border border-dashed border-slate-200 bg-slate-50" />
+                        )}
+                        {photos.extras.length > 0 && (
+                          <div className="mt-1.5 flex max-w-[8.5rem] flex-wrap gap-1.5">
+                            {photos.extras.map((u, k) => (
+                              <button key={k} type="button" onClick={() => setZoomImage(u)} className="h-16 w-16 overflow-hidden rounded border border-slate-200 bg-slate-50">
+                                <img src={u} alt={`Photo ${k + 2}`} loading="lazy" className="h-full w-full object-contain" />
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </td>
                       <td className="px-3 py-3 text-slate-700">{it.measurement || "—"}</td>
