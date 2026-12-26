@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{from:()=>({select:()=>(
 import {AuthProvider,useAuth} from './useAuth';
 const session=(id:string)=>({user:{id}});
 function Consumer({name}:{name:string}){const a=useAuth();return <div data-testid={name}>{a.loading?'loading':a.user?.id+':'+a.roles.join(',')}</div>;}
-beforeEach(()=>{mock.eq.mockReset();mock.getSession.mockReset();mock.unsubscribe.mockClear();mock.getSession.mockResolvedValue({data:{session:session('a')}});mock.eq.mockResolvedValue({data:[{role:'admin'}],error:null});});
+beforeEach(()=>{localStorage.clear();mock.eq.mockReset();mock.getSession.mockReset();mock.unsubscribe.mockClear();mock.getSession.mockResolvedValue({data:{session:session('a')}});mock.eq.mockResolvedValue({data:[{role:'admin'}],error:null});});
 describe('shared authentication',()=>{
  it('deduplicates initial session events and shares roles across mounted and new consumers',async()=>{
   const view=render(<AuthProvider><Consumer name="one"/><Consumer name="two"/></AuthProvider>);
@@ -38,9 +38,29 @@ describe('shared authentication',()=>{
   act(()=>mock.listener('TOKEN_REFRESHED',session('b')));
   await waitFor(()=>expect(screen.getByTestId('one').textContent).toBe('b:'));
  });
- it('fails closed when roles cannot be loaded',async()=>{
+ it('grants nothing while roles cannot be loaded, keeps retrying, then shows the real roles',async()=>{
+  vi.useFakeTimers({shouldAdvanceTime:true});
+  try{
+   mock.eq.mockResolvedValueOnce({data:null,error:{message:'offline'}}).mockResolvedValue({data:[{role:'staff'}],error:null});
+   render(<AuthProvider><Consumer name="one"/></AuthProvider>);
+   await waitFor(()=>expect(mock.eq).toHaveBeenCalledTimes(1));
+   // No "Access pending" flash for real staff while the server is busy: still loading, no roles.
+   expect(screen.getByTestId('one').textContent).toBe('loading');
+   await act(async()=>{vi.advanceTimersByTime(2500);});
+   await waitFor(()=>expect(screen.getByTestId('one').textContent).toBe('a:staff'));
+  }finally{vi.useRealTimers();}
+ });
+ it('uses the roles this device saw last time while the server is unreachable',async()=>{
+  localStorage.setItem('mh_roles_a',JSON.stringify(['staff']));
   mock.eq.mockResolvedValue({data:null,error:{message:'offline'}});
   render(<AuthProvider><Consumer name="one"/></AuthProvider>);
+  await waitFor(()=>expect(screen.getByTestId('one').textContent).toBe('a:staff'));
+ });
+ it('shows no roles when the server answers that the user has none',async()=>{
+  localStorage.setItem('mh_roles_a',JSON.stringify(['staff']));
+  mock.eq.mockResolvedValue({data:[],error:null});
+  render(<AuthProvider><Consumer name="one"/></AuthProvider>);
   await waitFor(()=>expect(screen.getByTestId('one').textContent).toBe('a:'));
+  expect(localStorage.getItem('mh_roles_a')).toBeNull();
  });
 });

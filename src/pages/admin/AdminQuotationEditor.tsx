@@ -112,6 +112,76 @@ type QItem = {
   _clientKey: string;
 };
 
+// ---- Unsaved-work draft kept on this device (26 Dec 2026) ----
+const DRAFT_PREFIX = "mh_qdraft_";
+const DRAFT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const DRAFT_ITEM_FIELDS = [
+  "description", "item_notes", "item_image_url", "measurement", "measurement_image_url",
+  "catalog_text", "catalog_image_url", "sketch_url", "site_photos", "quantity", "unit_price",
+  "display_order", "product_id", "bundle_id", "fulfillment_route", "stock_decision",
+] as const;
+const DRAFT_HEADER_FIELDS = [
+  "party_name", "party_place", "party_phone", "party_address", "site_location_url", "quotation_date",
+  "expected_delivery_date", "gst_percent", "advance_amount", "discount_amount", "notes", "terms",
+  "show_seal_sign", "salesperson_name", "delivery_place", "delivery_route_id",
+] as const;
+type QuotationDraft = { at: number; header: Record<string, unknown> | null; items: Record<string, unknown>[] };
+
+function writeQuotationDraft(id: string, header: Record<string, any> | null, dirtyItems: Record<string, any>[]) {
+  try {
+    const key = DRAFT_PREFIX + id;
+    if (!header && dirtyItems.length === 0) { localStorage.removeItem(key); return; }
+    const pick = (o: Record<string, any>, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
+    const draft: QuotationDraft = {
+      at: Date.now(),
+      header: header ? pick(header, DRAFT_HEADER_FIELDS) : null,
+      items: dirtyItems.map((it) => ({ ...pick(it, DRAFT_ITEM_FIELDS), id: it.id, client_item_key: it.client_item_key ?? null, _isNew: !!it._isNew, _clientKey: it._clientKey })),
+    };
+    localStorage.setItem(key, JSON.stringify(draft));
+  } catch { /* storage full or blocked: the page still autosaves normally */ }
+}
+
+function readQuotationDraft(id: string): QuotationDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_PREFIX + id);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as QuotationDraft;
+    if (!d || typeof d.at !== "number" || Date.now() - d.at > DRAFT_MAX_AGE_MS) { localStorage.removeItem(DRAFT_PREFIX + id); return null; }
+    if (!d.header && !(d.items?.length)) return null;
+    return d;
+  } catch { return null; }
+}
+
+function applyQuotationDraft<Q extends Record<string, any>, I extends Record<string, any>>(draft: QuotationDraft, q: Q, items: I[]) {
+  let header = false;
+  let count = 0;
+  let nextQ = q;
+  if (draft.header) {
+    const changed = DRAFT_HEADER_FIELDS.some((k) => (draft.header as any)[k] !== undefined && String((draft.header as any)[k] ?? "") !== String(q[k] ?? ""));
+    if (changed) { nextQ = { ...q, ...draft.header }; header = true; }
+  }
+  const nextItems = [...items];
+  for (const d of draft.items || []) {
+    const fields = Object.fromEntries(DRAFT_ITEM_FIELDS.map((k) => [k, (d as any)[k]]));
+    const idx = nextItems.findIndex((it) =>
+      (typeof d.id === "string" && !String(d.id).startsWith("tmp-") && it.id === d.id) ||
+      (d.client_item_key && it.client_item_key === d.client_item_key));
+    if (idx >= 0) {
+      const cur = nextItems[idx];
+      const differs = DRAFT_ITEM_FIELDS.some((k) => String(fields[k] ?? "") !== String(cur[k] ?? ""));
+      if (!differs) continue;
+      nextItems[idx] = { ...cur, ...fields, _dirty: true };
+      count++;
+    } else if (d._isNew) {
+      const key = String(d._clientKey || d.id || `tmp-${crypto.randomUUID()}`);
+      nextItems.push({ ...fields, id: String(d.id || key), _clientKey: key, client_item_key: d.client_item_key ?? null, _isNew: true, _dirty: true } as unknown as I);
+      count++;
+    }
+    // A saved line that was deleted on the server meanwhile is not brought back.
+  }
+  return { q: nextQ, items: nextItems, header, count };
+}
+
 type Quotation = {
   id: string;
   quotation_id: string;
@@ -339,6 +409,11 @@ const AdminQuotationEditor = () => {
   const headerDirtyRef = useRef(false);
   const tmpIdMapRef = useRef<Record<string, string>>({});
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  // 26 Dec 2026: when the server is slow, autosave used to retry every 0.7 s and show a
+  // new error each time. Now failures are counted, retries back off (2, 4, 8 ... 30 s)
+  // and the error shows once. Unsaved work is also kept on this device (see draft below).
+  const saveFailRef = useRef(0);
+  const [saveFailCount, setSaveFailCount] = useState(0);
   const pendingFocusItemRef = useRef<string | null>(null);
   const [statusHistoryKey, setStatusHistoryKey] = useState(0);
 
@@ -464,15 +539,54 @@ const AdminQuotationEditor = () => {
       && JSON.stringify(itemsRef.current.map(({ _clientKey, _dirty, _isNew, ...r }: any) => r)) === JSON.stringify(nextItems.map(({ _clientKey, ...r }: any) => r))) {
       return;
     }
-    qRef.current = nextQ;
-    itemsRef.current = nextItems;
-    setQ(nextQ);
-    setItems(nextItems);
-    void loadItemWorkSummary(nextItems);
-    headerDirtyRef.current = false;
-    setHeaderDirty(false);
+    let restoredHeader = false;
+    let restoredCount = 0;
+    let finalQ = nextQ;
+    let finalItems = nextItems;
+    if (!opts.silent) {
+      const draft = readQuotationDraft(id);
+      if (draft) {
+        const r = applyQuotationDraft(draft, nextQ, nextItems);
+        finalQ = r.q;
+        finalItems = r.items;
+        restoredHeader = r.header;
+        restoredCount = r.count;
+      }
+    }
+    qRef.current = finalQ;
+    itemsRef.current = finalItems;
+    setQ(finalQ);
+    setItems(finalItems);
+    void loadItemWorkSummary(finalItems);
+    headerDirtyRef.current = restoredHeader;
+    setHeaderDirty(restoredHeader);
+    if (restoredHeader || restoredCount) {
+      toast({
+        title: "Unsaved work brought back",
+        description: "Changes typed earlier on this device were not saved yet. They are back on the page and will save automatically.",
+      });
+    }
     if (!opts.silent) setLoading(false);
   };
+
+  // Keep every unsaved change on this device until the server has it, so a slow server,
+  // a lost connection, a logout or a closed tab never loses typed work.
+  useEffect(() => {
+    if (loading || !id) return;
+    writeQuotationDraft(id, headerDirty ? q : null, items.filter((it) => it._dirty || it._isNew));
+  }, [items, q, headerDirty, loading, id]);
+
+  // Warn before closing the tab while something is not saved yet.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const dirty = headerDirtyRef.current || savingRef.current || itemsRef.current.some((it) => it._dirty || it._isNew);
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [id]);
 
@@ -848,6 +962,21 @@ const AdminQuotationEditor = () => {
   const saveAll = async (opts: { silent?: boolean } = {}): Promise<{ idMap: Record<string, string>; savedItems: QItem[] } | null> => {
     const saveQ = qRef.current ?? q;
     if (!saveQ) return null;
+    const failSave = (title: string, description: string) => {
+      savingRef.current = false;
+      setSaving(false);
+      const first = saveFailRef.current === 0;
+      saveFailRef.current += 1;
+      setSaveFailCount(saveFailRef.current);
+      if (!opts.silent || first) {
+        toast({
+          title,
+          description: `${description} Your changes are kept on this device and will be saved automatically.`,
+          variant: "destructive",
+        });
+      }
+      return null;
+    };
     const saveItems = itemsRef.current;
     const itemFingerprint = (it: QItem) => JSON.stringify([
       it.description,
@@ -911,12 +1040,7 @@ const AdminQuotationEditor = () => {
         delivery_place: saveQ.delivery_place?.trim() || null,
         delivery_route_id: saveQ.delivery_route_id || null,
       } as any).eq("id", saveQ.id);
-      if (error) {
-        savingRef.current = false;
-        setSaving(false);
-        toast({ title: "Save failed", description: error.message, variant: "destructive" });
-        return null;
-      }
+      if (error) return failSave("Not saved yet", error.message);
     }
     const idMap: Record<string, string> = {};
     const updated: QItem[] = [...saveItems];
@@ -977,26 +1101,40 @@ const AdminQuotationEditor = () => {
       });
     }
 
-    const results = await Promise.all(
-      jobs.map((j) =>
-        j.isNew
-          ? (supabase as any)
-              .from("quotation_items")
-              .upsert(j.payload, { onConflict: "quotation_id,client_item_key" })
-              .select("id")
-              .single()
-          : supabase.from("quotation_items").update(j.payload).eq("id", j.existingId).select("id").single()
-      )
-    );
+    // Save at most 3 lines at a time (all lines at once queued up on a busy server).
+    const runJob = (j: Job) =>
+      j.isNew
+        ? (supabase as any)
+            .from("quotation_items")
+            .upsert(j.payload, { onConflict: "quotation_id,client_item_key" })
+            .select("id")
+            .single()
+        : supabase.from("quotation_items").update(j.payload).eq("id", j.existingId).select("id").single();
+    const results: any[] = [];
+    for (let b = 0; b < jobs.length; b += 3) {
+      const part = await Promise.all(jobs.slice(b, b + 3).map(runJob));
+      results.push(...part);
+      if (part.some((r: any) => r?.error)) break;
+    }
 
     for (let k = 0; k < jobs.length; k++) {
       const j = jobs[k];
       const res: any = results[k];
+      if (!res) break; // not sent because an earlier line failed; it stays unsaved and retries
       if (res.error) {
-        savingRef.current = false;
-        setSaving(false);
-        toast({ title: "Item save failed", description: res.error.message, variant: "destructive" });
-        return null;
+        // Lines saved before this one keep their new ids, so a retry never duplicates them.
+        for (let m = 0; m < k; m++) {
+          const done = jobs[m];
+          const doneId = (results[m] as any)?.data?.id ?? done.existingId;
+          if (done.isNew) { idMap[done.tmpId] = doneId; tmpIdMapRef.current[done.tmpId] = doneId; }
+        }
+        const doneKeys = new Map(jobs.slice(0, k).map((d, m) => [updated[d.index]._clientKey, (results[m] as any)?.data?.id ?? d.existingId]));
+        setItems((prev) => {
+          const next = prev.map((it) => doneKeys.has(it._clientKey) && it.id.startsWith("tmp-") ? { ...it, id: doneKeys.get(it._clientKey)!, _isNew: false } : it);
+          itemsRef.current = next;
+          return next;
+        });
+        return failSave("Not saved yet", res.error.message);
       }
       const newId = res.data?.id ?? j.existingId;
       if (j.isNew) {
@@ -1062,12 +1200,7 @@ const AdminQuotationEditor = () => {
         if (!transientNetworkError || attempt === 2) break;
         await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)));
       }
-      if (totErr) {
-        savingRef.current = false;
-        setSaving(false);
-        toast({ title: "Total update failed", description: totErr.message, variant: "destructive" });
-        return null;
-      }
+      if (totErr) return failSave("Total not saved yet", totErr.message);
       setQ((prev) => {
         const next = prev ? { ...prev, subtotal: newSubtotal, gst_amount: newGst, total: newTotal } : prev;
         qRef.current = next;
@@ -1094,6 +1227,8 @@ const AdminQuotationEditor = () => {
       }
     }
 
+    saveFailRef.current = 0;
+    setSaveFailCount(0);
     if (!opts.silent) toast({ title: "Saved" });
     return { idMap, savedItems: updated };
   };
@@ -1187,10 +1322,10 @@ const AdminQuotationEditor = () => {
           });
         }
       }
-    }, 700);
+    }, saveFailRef.current > 0 ? Math.min(30_000, 2000 * 2 ** (saveFailRef.current - 1)) : 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageFingerprint, loading, saving]);
+  }, [imageFingerprint, loading, saving, saveFailCount]);
 
   const buildPdfData = () => {
     if (!q) return null;
@@ -3250,6 +3385,13 @@ const AdminQuotationEditor = () => {
       <div className="pointer-events-none fixed bottom-24 right-3 z-40 sm:bottom-4 sm:right-4">
         {(() => {
           const dirty = headerDirty || items.some((i) => i._dirty || i._isNew);
+          if (dirty && saveFailCount > 0 && !saving) {
+            return (
+              <div className="flex max-w-[260px] items-center gap-2 rounded-2xl border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 shadow-md">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" /> Server slow, retrying. Your changes are kept on this device.
+              </div>
+            );
+          }
           if (saving) {
             return (
               <div className="flex items-center gap-2 rounded-full border border-border bg-background/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur">

@@ -34,21 +34,40 @@ export function AuthProvider({children}:{children:ReactNode}) {
       pending=id;
       const ticket=revision;
       // Never await a Supabase call inside its auth event callback.
-      setTimeout(async()=>{
+      // 26 Dec 2026: when the server was busy, the role request failed at login and the
+      // app showed "Access pending" to real staff. Now: use the roles this device saw last
+      // time for the same user straight away, keep retrying the request (2, 4, 8 ... 30 s),
+      // and only show "no access" when the server really answered with no role.
+      const cacheKey="mh_roles_"+id;
+      if(!refresh){
+        try{
+          const cached=JSON.parse(localStorage.getItem(cacheKey)||"null");
+          if(Array.isArray(cached)&&cached.length)setState(s=>s.user?.id===id?{...s,roles:cached as AppRole[],loading:false}:s);
+        }catch{/* ignore */}
+      }
+      const attempt=async(n:number)=>{
         if(disposed||ticket!==revision)return;
+        let failed=false;
         try{
           const {data,error}=await supabase.from("user_roles").select("role").eq("user_id",id);
           if(disposed||ticket!==revision)return;
-          pending=null;
-          // A transient error during background re-check must NOT wipe roles
-          // (that kicked staff off pages / looked like a random refresh).
-          if(error){setState(s=>({...s,loading:false}));return;}
-          loaded=id;
-          setState(s=>({...s,roles:(data||[]).map(r=>r.role as AppRole),loading:false}));
-        }catch{
-          if(!disposed&&ticket===revision){pending=null;setState(s=>({...s,loading:false}));}
-        }
-      },0);
+          if(!error){
+            pending=null;
+            loaded=id;
+            const roles=(data||[]).map(r=>r.role as AppRole);
+            try{if(roles.length)localStorage.setItem(cacheKey,JSON.stringify(roles));else localStorage.removeItem(cacheKey);}catch{/* ignore */}
+            setState(s=>({...s,roles,loading:false}));
+            return;
+          }
+          failed=true;
+        }catch{failed=true;}
+        if(!failed||disposed||ticket!==revision)return;
+        // A failed background re-check must NOT wipe roles (that kicked staff off pages).
+        // A failed first check keeps the spinner (or the cached roles) and tries again.
+        if(refresh&&loaded===id){pending=null;return;}
+        setTimeout(()=>void attempt(n+1),Math.min(30_000,2000*2**n));
+      };
+      setTimeout(()=>void attempt(0),0);
     };
     const {data:sub}=supabase.auth.onAuthStateChange((event,session)=>{
       authEvents++;
