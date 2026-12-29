@@ -32,7 +32,7 @@ afterEach(cleanup);
 it("exposes an ordered grid (one column on phones, two on wider screens) and moves items across rows before saving", async () => {
   const { onSaved } = show();
   const grid = screen.getByRole("list", { name: "Walking order" });
-  expect(grid).toHaveClass("grid-cols-1", "sm:grid-cols-2");
+  expect(grid).toHaveClass("grid-cols-1", "md:grid-cols-2");
   expect(within(grid).getAllByRole("listitem")).toHaveLength(12);
   expect(screen.getByRole("button", { name: "Move Seat 1 (S1) earlier" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Move Seat 12 (S12) later" })).toBeDisabled();

@@ -78,7 +78,7 @@ function PositionBox({ index, count, name, disabled, onMoveTo }: {
         else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDraft(null); skipBlur.current = true; e.currentTarget.blur(); }
       }}
       onBlur={() => { if (skipBlur.current) { skipBlur.current = false; return; } commit(); }}
-      className="h-8 w-10 shrink-0 rounded-md border border-stone-300 bg-stone-50 px-0.5 text-center text-[12px] font-medium tabular-nums text-stone-800 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:border-transparent disabled:bg-transparent" />
+      className="h-10 w-11 shrink-0 rounded-md border border-stone-300 bg-white px-0.5 text-center text-[14px] font-medium tabular-nums text-stone-800 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:border-transparent disabled:bg-transparent" />
   );
 }
 
@@ -91,29 +91,34 @@ function Tile({ item, index, count, selecting, selected, onToggle, onMove, onMov
   const name = item.product_name + (caption ? " (" + caption + ")" : "");
   const box = useRef<HTMLLIElement | null>(null);
   useEffect(() => { if (flash) box.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [flash]);
-  const control = "flex h-10 w-8 shrink-0 items-center justify-center rounded-md text-stone-700 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 disabled:opacity-30 sm:w-9";
+  const control = "flex h-10 w-9 shrink-0 items-center justify-center rounded-md text-stone-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 disabled:opacity-30";
   return (
     <li ref={node => { setNodeRef(node); box.current = node; }} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 1 : undefined }}
-      className={"relative flex h-12 min-w-0 items-center gap-1 rounded-lg border bg-white pl-1 pr-0.5 transition-shadow " + (isDragging ? "border-amber-500 shadow-lg" : selected ? "border-amber-500 bg-amber-50" : flash ? "border-amber-500 ring-2 ring-amber-400" : "border-stone-200")}>
-      {selecting ? <span className="w-10 shrink-0 text-center text-[12px] tabular-nums text-stone-600">{index + 1}</span> :
-        <PositionBox index={index} count={count} name={name} disabled={disabled} onMoveTo={onMoveTo} />}
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-stone-100 text-stone-400">
-        {item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <Package aria-hidden="true" className="h-4 w-4" />}
+      className={"relative flex min-h-[3.5rem] min-w-0 items-center gap-2 rounded-lg border bg-white py-1 pl-1.5 pr-1 transition-shadow " + (isDragging ? "border-amber-500 shadow-lg" : selected ? "border-amber-500 bg-amber-50" : flash ? "border-amber-500 ring-2 ring-amber-400" : "border-stone-200")}>
+      {/* Left: the item itself, photo and name as large as the row allows. */}
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-stone-100 text-stone-400">
+        {item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <Package aria-hidden="true" className="h-5 w-5" />}
       </div>
-      <div className="min-w-0 flex-1 pl-0.5" title={name}>
-        <p className="truncate text-xs font-semibold leading-tight text-stone-900">{item.product_name}</p>
-        <p className="truncate text-[11px] leading-tight text-stone-600">{caption}</p>
+      <div className="min-w-0 flex-1" title={name}>
+        <p className="line-clamp-2 break-words text-[13px] font-semibold leading-tight text-stone-900">{item.product_name}</p>
+        <p className="truncate text-xs leading-tight text-stone-600">{caption}</p>
       </div>
+      {/* Right: every control together, place number, drag handle, up and down. */}
       {selecting ? (
-        <label className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-2 text-xs">
-          <Checkbox checked={selected} onCheckedChange={onToggle} disabled={disabled} aria-label={"Select " + name} />
-          <span className="hidden sm:inline">{selected ? "Selected" : "Select"}</span>
-        </label>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="w-9 text-center text-[13px] tabular-nums text-stone-600">{index + 1}</span>
+          <label className="flex h-10 cursor-pointer items-center gap-1.5 px-1.5 text-xs">
+            <Checkbox checked={selected} onCheckedChange={onToggle} disabled={disabled} aria-label={"Select " + name} />
+            <span className="hidden sm:inline">{selected ? "Selected" : "Select"}</span>
+          </label>
+        </div>
       ) : (
-        <>
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-stone-200 bg-stone-50 p-0.5">
+          <PositionBox index={index} count={count} name={name} disabled={disabled} onMoveTo={onMoveTo} />
           <button ref={setActivatorNodeRef} type="button" disabled={disabled} {...attributes} {...listeners}
-            className={control + " touch-none cursor-grab active:cursor-grabbing"} aria-label={"Drag " + name}>
-            <GripVertical aria-hidden="true" className="h-4 w-4" />
+            className={control + " touch-none select-none cursor-grab bg-amber-100 text-amber-900 [-webkit-touch-callout:none] active:cursor-grabbing active:bg-amber-200"}
+            aria-label={"Drag " + name} title="Hold and drag to move">
+            <GripVertical aria-hidden="true" className="h-5 w-5" />
           </button>
           <button type="button" className={control} disabled={disabled || index === 0} aria-label={"Move " + name + " earlier"} onClick={() => onMove(-1)}>
             <ChevronUp aria-hidden="true" className="h-5 w-5" />
@@ -121,7 +126,7 @@ function Tile({ item, index, count, selecting, selected, onToggle, onMove, onMov
           <button type="button" className={control} disabled={disabled || index === count - 1} aria-label={"Move " + name + " later"} onClick={() => onMove(1)}>
             <ChevronDown aria-hidden="true" className="h-5 w-5" />
           </button>
-        </>
+        </div>
       )}
     </li>
   );
@@ -281,7 +286,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="flex h-[96dvh] w-[calc(100vw-0.5rem)] max-w-2xl flex-col gap-2 overflow-hidden rounded-xl p-2.5 sm:h-[88dvh] sm:gap-3 sm:p-4" closeClassName="right-3 top-3">
+      <DialogContent className="flex h-[96dvh] w-[calc(100vw-0.5rem)] max-w-2xl flex-col md:max-w-4xl gap-2 overflow-hidden rounded-xl p-2.5 sm:h-[88dvh] sm:gap-3 sm:p-4" closeClassName="right-3 top-3">
         <DialogHeader className="shrink-0 space-y-1 pr-8 text-left">
           <DialogTitle>Arrange Display</DialogTitle>
           <DialogDescription className="truncate text-xs" title={locationLabel}>{locationLabel} · {items.length} items</DialogDescription>
@@ -318,7 +323,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
           </div>}
         </div>}
         <div className="flex shrink-0 items-center justify-between gap-2">
-          <p className="text-xs leading-tight text-muted-foreground">Type a place number in the box to jump there, or drag the grip, or tap ↑ ↓.<span className="hidden sm:inline"> Order reads left to right.</span></p>
+          <p className="text-xs leading-tight text-muted-foreground">Type a place number in the box and press Done, or hold the yellow handle and drag, or tap ↑ ↓.<span className="hidden md:inline"> Order reads left to right.</span></p>
           {allLocations.length > 0 && <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 px-2 text-xs" aria-expanded={movingLocation}
             disabled={saving || hydrating || !items.length} onClick={openMove}>
             <ArrowRightLeft aria-hidden="true" className="mr-1 h-3.5 w-3.5" />{movingLocation ? "Back to order" : "Move location"}
@@ -343,7 +348,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
             <p className="p-8 text-center text-sm text-muted-foreground">{canBring ? "No items here yet. Search a barcode or name above to bring one in." : "No items to arrange."}</p> :
             <DndContext sensors={sensors} collisionDetection={gridCollision} onDragEnd={drag}>
               <SortableContext items={items.map(key)} strategy={rectSortingStrategy}>
-                <ol aria-label="Walking order" className="grid grid-cols-1 gap-1 sm:grid-cols-2 sm:gap-1.5">
+                <ol aria-label="Walking order" className="grid grid-cols-1 gap-1 md:grid-cols-2 md:gap-1.5">
                   {items.map((i, index) => <Tile key={key(i)} item={i} index={index} count={items.length} selecting={movingLocation} selected={selected.has(key(i))}
                     disabled={saving} flash={flash === key(i)} onMove={delta => move(index, index + delta)} onMoveTo={to => jump(index, to)} onToggle={() => {
                       setSelected(prev => { const next = new Set(prev); if (next.has(key(i))) next.delete(key(i)); else next.add(key(i)); return next; });

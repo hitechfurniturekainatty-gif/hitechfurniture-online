@@ -956,7 +956,7 @@ export const CHAPTERS: GuideChapter[] = [
         audience: ["everyone"],
         bullets: [
           "Arrange Display: each item's place number is now a small box. Type the place you want (for example 10) and press Enter, or Done on a phone, and the item jumps straight there; the others move down. A number above the last place sends it to the end. The change is kept only after Save Arrangement.",
-          "Arrange Display is more compact: on a phone each item is one slim row, so about 10 items show at once, with the number box, grip and ↑ ↓ on the same row. Tablets and laptops show two columns.",
+          "Arrange Display rows: the photo and name sit on the left, bigger and easier to read; all controls sit together on the right: the number box, a yellow drag handle (hold it, then drag, also on a phone) and ↑ ↓. Phones show one column, about 9 to 10 items at once; tablets and laptops show two columns.",
         ],
       },
       {
