@@ -30,8 +30,8 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.13";
-export const GUIDE_LAST_UPDATED = "2026-12-15";
+export const APP_VERSION = "2.14";
+export const GUIDE_LAST_UPDATED = "2026-12-29";
 
 export const ABOUT = {
   appName: "My Hitech",
@@ -293,7 +293,7 @@ export const CHAPTERS: GuideChapter[] = [
         intro: "Open Catalog & Stock → Staff Catalog. Items show in the order you walk the showroom, with MRP, so a new salesman can take a customer round on his phone.",
         steps: [
           "Pick Shop / Godown, Floor and Section. The number on each card is its place in the walking order.",
-          "To set the walking order: pick one section, press Arrange Display, drag each item by its handle (or use ↑ ↓) into the order you walk, and press Save Arrangement. Items not yet arranged show 'To arrange'.",
+          "To set the walking order: pick one section, press Arrange Display, type the place number you want in the small number box at the left of an item and press Enter (Done on a phone) to jump it straight there, or drag it by its handle, or use ↑ ↓, until it is in the order you walk, then press Save Arrangement. Items not yet arranged show 'To arrange'.",
           "When workers shift an item to another floor, section or the godown: open the item and press Move location, or press Select to move, tick several, and Move selected. Stock totals do not change.",
           "New section: press New section, pick the shop or godown and floor, and type a name like Section A or Sofa corner.",
           "Items with no place yet: pick 'Not placed yet' under Shop / Godown, search the name, Select to move, and move them to their section.",
@@ -950,6 +950,15 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-14",
+        title: "v2.14 — 2026-12-29",
+        audience: ["everyone"],
+        bullets: [
+          "Arrange Display: each item's place number is now a small box. Type the place you want (for example 10) and press Enter, or Done on a phone, and the item jumps straight there; the others move down. A number above the last place sends it to the end. The change is kept only after Save Arrangement.",
+          "Arrange Display is more compact: on a phone each item is one slim row, so about 10 items show at once, with the number box, grip and ↑ ↓ on the same row. Tablets and laptops show two columns.",
+        ],
+      },
       {
         id: "v2-13",
         title: "v2.13 — 2026-12-15",

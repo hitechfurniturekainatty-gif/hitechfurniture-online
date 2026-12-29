@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const { rpc, notify } = vi.hoisted(() => ({ rpc: vi.fn(), notify: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 vi.mock("@/hooks/use-toast", () => ({ toast: notify }));
-import { FloorReorderDialog, type ReorderItem } from "./FloorReorderDialog";
+import { FloorReorderDialog, targetIndex, type ReorderItem } from "./FloorReorderDialog";
 
 const section = { id: "first-a", building: "Main Shop", floor: "1st Floor", section: "Part A" };
 const items: ReorderItem[] = Array.from({ length: 12 }, (_, index) => ({
@@ -29,10 +29,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("exposes an ordered, two-column grid and moves items across rows before saving", async () => {
+it("exposes an ordered grid (one column on phones, two on wider screens) and moves items across rows before saving", async () => {
   const { onSaved } = show();
   const grid = screen.getByRole("list", { name: "Walking order" });
-  expect(grid).toHaveClass("grid-cols-2");
+  expect(grid).toHaveClass("grid-cols-1", "sm:grid-cols-2");
   expect(within(grid).getAllByRole("listitem")).toHaveLength(12);
   expect(screen.getByRole("button", { name: "Move Seat 1 (S1) earlier" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Move Seat 12 (S12) later" })).toBeDisabled();
@@ -132,4 +132,53 @@ it("refreshes the catalog when the dialog closes after an item was brought in", 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(onSaved).toHaveBeenCalledOnce();
+});
+
+it("turns a typed place number into a list index, kept inside the list", () => {
+  expect(targetIndex("10", 308)).toBe(9);
+  expect(targetIndex("1", 308)).toBe(0);
+  expect(targetIndex("0", 308)).toBe(0);
+  expect(targetIndex("999", 308)).toBe(307);
+  expect(targetIndex("", 308)).toBeNull();
+  expect(targetIndex("abc", 308)).toBeNull();
+});
+
+it("jumps an item to a typed position on Enter, shifting the rest, and saves only on Save Arrangement", async () => {
+  const { onSaved } = show();
+  const grid = screen.getByRole("list", { name: "Walking order" });
+  const box = screen.getByRole("textbox", { name: /Position of Seat 11 \(S11\)/ });
+  expect(box).toHaveValue("11");
+  fireEvent.focus(box);
+  fireEvent.change(box, { target: { value: "3" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  const rows = within(grid).getAllByRole("listitem");
+  expect(rows[2]).toHaveTextContent("Seat 11");
+  expect(rows[3]).toHaveTextContent("Seat 3");
+  expect(rows[10]).toHaveTextContent("Seat 10");
+  expect(screen.getByRole("textbox", { name: /Position of Seat 11 \(S11\)/ })).toHaveValue("3");
+  expect(rpc).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Save Arrangement" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  const order = [0, 1, 10, 2, 3, 4, 5, 6, 7, 8, 9, 11].map(n => items[n]);
+  expect(rpc).toHaveBeenCalledWith("save_staff_floor", expect.objectContaining({
+    p_action: "arrange",
+    p_items: order.map(({ id, location_id, floor_display_order }) => ({ id, kind: "product", location_id, floor_display_order })),
+  }));
+});
+
+it("moves on Done (leaving the box), sends too-large numbers to the end, and Escape keeps the place", () => {
+  show();
+  const grid = screen.getByRole("list", { name: "Walking order" });
+  const box = screen.getByRole("textbox", { name: /Position of Seat 2 \(S2\)/ });
+  fireEvent.focus(box);
+  fireEvent.change(box, { target: { value: "500" } });
+  fireEvent.blur(box);
+  expect(within(grid).getAllByRole("listitem")[11]).toHaveTextContent("Seat 2");
+  const first = screen.getByRole("textbox", { name: /Position of Seat 1 \(S1\)/ });
+  fireEvent.focus(first);
+  fireEvent.change(first, { target: { value: "7" } });
+  fireEvent.keyDown(first, { key: "Escape" });
+  fireEvent.blur(first);
+  expect(within(grid).getAllByRole("listitem")[0]).toHaveTextContent("Seat 1");
+  expect(first).toHaveValue("1");
 });

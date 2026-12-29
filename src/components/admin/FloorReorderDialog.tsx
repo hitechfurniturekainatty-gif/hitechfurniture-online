@@ -46,34 +46,71 @@ export function searchScore(i: ReorderItem, query: string): number {
 }
 const gridCollision: CollisionDetection = args => args.pointerCoordinates ? pointerWithin(args) : closestCenter(args);
 
-function Tile({ item, index, count, selecting, selected, onToggle, onMove, disabled }: {
+/** Turn a typed place number into a list index: 1-based, kept inside the list; null when nothing usable was typed. */
+export function targetIndex(typed: string, count: number): number | null {
+  const n = parseInt(typed.replace(/\D/g, ""), 10);
+  if (!Number.isFinite(n) || count < 1) return null;
+  return Math.min(Math.max(n, 1), count) - 1;
+}
+
+/** The item's place number; type another number and press Enter or Done to jump the item there. */
+function PositionBox({ index, count, name, disabled, onMoveTo }: {
+  index: number; count: number; name: string; disabled: boolean; onMoveTo: (to: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const skipBlur = useRef(false);
+  const commit = () => {
+    const typed = draft;
+    setDraft(null);
+    if (typed === null) return;
+    const to = targetIndex(typed, count);
+    if (to !== null && to !== index) onMoveTo(to);
+  };
+  return (
+    <input type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" autoComplete="off" maxLength={5}
+      value={draft ?? String(index + 1)} disabled={disabled}
+      aria-label={"Position of " + name + ", type a number to move it there"} title="Type a number and press Enter to move here"
+      onFocus={e => { setDraft(String(index + 1)); e.currentTarget.select(); }}
+      onChange={e => setDraft(e.target.value.replace(/\D/g, ""))}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") { e.preventDefault(); commit(); skipBlur.current = true; e.currentTarget.blur(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDraft(null); skipBlur.current = true; e.currentTarget.blur(); }
+      }}
+      onBlur={() => { if (skipBlur.current) { skipBlur.current = false; return; } commit(); }}
+      className="h-8 w-10 shrink-0 rounded-md border border-stone-300 bg-stone-50 px-0.5 text-center text-[12px] font-medium tabular-nums text-stone-800 focus:border-amber-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:border-transparent disabled:bg-transparent" />
+  );
+}
+
+function Tile({ item, index, count, selecting, selected, onToggle, onMove, onMoveTo, disabled, flash }: {
   item: ReorderItem; index: number; count: number; selecting: boolean; selected: boolean;
-  onToggle: () => void; onMove: (delta: number) => void; disabled: boolean;
+  onToggle: () => void; onMove: (delta: number) => void; onMoveTo: (to: number) => void; disabled: boolean; flash: boolean;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: key(item), disabled: disabled || selecting });
   const caption = item.product_code + (item.color_label ? " · " + item.color_label : "");
   const name = item.product_name + (caption ? " (" + caption + ")" : "");
-  const control = "flex h-9 min-w-0 flex-1 items-center justify-center rounded-md text-stone-700 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 disabled:opacity-40";
+  const box = useRef<HTMLLIElement | null>(null);
+  useEffect(() => { if (flash) box.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [flash]);
+  const control = "flex h-10 w-8 shrink-0 items-center justify-center rounded-md text-stone-700 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 disabled:opacity-30 sm:w-9";
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 1 : undefined }}
-      className={"relative min-w-0 rounded-lg border bg-white " + (isDragging ? "border-amber-500 shadow-lg" : selected ? "border-amber-500 bg-amber-50" : "border-stone-200")}>
-      <div className="flex h-10 items-center gap-1.5 px-1.5">
-        <span className="w-6 shrink-0 text-center text-[11px] tabular-nums text-stone-600">{index + 1}</span>
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded bg-stone-100 text-stone-400">
-          {item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <Package aria-hidden="true" className="h-4 w-4" />}
-        </div>
-        <div className="min-w-0 flex-1" title={name}>
-          <p className="truncate text-xs font-semibold leading-tight text-stone-900">{item.product_name}</p>
-          <p className="truncate text-[11px] leading-tight text-stone-600">{caption}</p>
-        </div>
+    <li ref={node => { setNodeRef(node); box.current = node; }} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 1 : undefined }}
+      className={"relative flex h-12 min-w-0 items-center gap-1 rounded-lg border bg-white pl-1 pr-0.5 transition-shadow " + (isDragging ? "border-amber-500 shadow-lg" : selected ? "border-amber-500 bg-amber-50" : flash ? "border-amber-500 ring-2 ring-amber-400" : "border-stone-200")}>
+      {selecting ? <span className="w-10 shrink-0 text-center text-[12px] tabular-nums text-stone-600">{index + 1}</span> :
+        <PositionBox index={index} count={count} name={name} disabled={disabled} onMoveTo={onMoveTo} />}
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-stone-100 text-stone-400">
+        {item.cover_url ? <img src={item.cover_url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <Package aria-hidden="true" className="h-4 w-4" />}
+      </div>
+      <div className="min-w-0 flex-1 pl-0.5" title={name}>
+        <p className="truncate text-xs font-semibold leading-tight text-stone-900">{item.product_name}</p>
+        <p className="truncate text-[11px] leading-tight text-stone-600">{caption}</p>
       </div>
       {selecting ? (
-        <label className="flex h-9 cursor-pointer items-center justify-center gap-2 border-t border-stone-100 text-xs">
+        <label className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-2 text-xs">
           <Checkbox checked={selected} onCheckedChange={onToggle} disabled={disabled} aria-label={"Select " + name} />
-          {selected ? "Selected" : "Select"}
+          <span className="hidden sm:inline">{selected ? "Selected" : "Select"}</span>
         </label>
       ) : (
-        <div className="flex border-t border-stone-100">
+        <>
           <button ref={setActivatorNodeRef} type="button" disabled={disabled} {...attributes} {...listeners}
             className={control + " touch-none cursor-grab active:cursor-grabbing"} aria-label={"Drag " + name}>
             <GripVertical aria-hidden="true" className="h-4 w-4" />
@@ -84,7 +121,7 @@ function Tile({ item, index, count, selecting, selected, onToggle, onMove, disab
           <button type="button" className={control} disabled={disabled || index === count - 1} aria-label={"Move " + name + " later"} onClick={() => onMove(1)}>
             <ChevronDown aria-hidden="true" className="h-5 w-5" />
           </button>
-        </div>
+        </>
       )}
     </li>
   );
@@ -103,6 +140,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
   const [saving, setSaving] = useState(false);
   const [hydrating, setHydrating] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [flash, setFlash] = useState<string | null>(null);
   const token = useRef("");
   const lock = useRef(false);
   const initialRef = useRef(initialItems);
@@ -116,7 +154,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setSelected(new Set()); setTarget(""); setMovingLocation(false); setAnnouncement("");
+    setSelected(new Set()); setTarget(""); setMovingLocation(false); setAnnouncement(""); setFlash(null);
     setQuery(""); setPool(poolRef.current); setBringing(null); brought.current = false;
     token.current = crypto.randomUUID();
     const rows = initialRef.current;
@@ -199,6 +237,17 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
     setAnnouncement(items[from].product_name + " moved to position " + (to + 1) + " of " + items.length);
     token.current = crypto.randomUUID();
   };
+  /** Typed place number: jump the item straight there and keep it in view, lit up for a moment. */
+  const jump = (from: number, to: number) => {
+    if (lock.current || movingLocation || from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;
+    move(from, to);
+    setFlash(key(items[from]));
+  };
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const drag = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
     move(items.findIndex(i => key(i) === active.id), items.findIndex(i => key(i) === over.id));
@@ -269,7 +318,7 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
           </div>}
         </div>}
         <div className="flex shrink-0 items-center justify-between gap-2">
-          <p className="text-xs leading-tight text-muted-foreground">Hold the grip to drag or tap ↑ ↓. Order reads left to right.</p>
+          <p className="text-xs leading-tight text-muted-foreground">Type a place number in the box to jump there, or drag the grip, or tap ↑ ↓.<span className="hidden sm:inline"> Order reads left to right.</span></p>
           {allLocations.length > 0 && <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 px-2 text-xs" aria-expanded={movingLocation}
             disabled={saving || hydrating || !items.length} onClick={openMove}>
             <ArrowRightLeft aria-hidden="true" className="mr-1 h-3.5 w-3.5" />{movingLocation ? "Back to order" : "Move location"}
@@ -294,10 +343,10 @@ export function FloorReorderDialog({ open, onOpenChange, locationLabel, items: i
             <p className="p-8 text-center text-sm text-muted-foreground">{canBring ? "No items here yet. Search a barcode or name above to bring one in." : "No items to arrange."}</p> :
             <DndContext sensors={sensors} collisionDetection={gridCollision} onDragEnd={drag}>
               <SortableContext items={items.map(key)} strategy={rectSortingStrategy}>
-                <ol aria-label="Walking order" className="grid grid-cols-2 gap-1.5">
+                <ol aria-label="Walking order" className="grid grid-cols-1 gap-1 sm:grid-cols-2 sm:gap-1.5">
                   {items.map((i, index) => <Tile key={key(i)} item={i} index={index} count={items.length} selecting={movingLocation} selected={selected.has(key(i))}
-                    disabled={saving} onMove={delta => move(index, index + delta)} onToggle={() => {
-                      setSelected(prev => { const next = new Set(prev); next.has(key(i)) ? next.delete(key(i)) : next.add(key(i)); return next; });
+                    disabled={saving} flash={flash === key(i)} onMove={delta => move(index, index + delta)} onMoveTo={to => jump(index, to)} onToggle={() => {
+                      setSelected(prev => { const next = new Set(prev); if (next.has(key(i))) next.delete(key(i)); else next.add(key(i)); return next; });
                       token.current = crypto.randomUUID();
                     }} />)}
                 </ol>
