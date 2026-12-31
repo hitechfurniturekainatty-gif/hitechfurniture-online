@@ -421,6 +421,8 @@ const EnquirySheet = ({ row, onClose, onChanged }: { row: Row | null; onClose: (
   // The RPC creates exactly one quotation and links it back to the lead.
   const continueToQuotation = async () => {
     if (row.kind !== "lead") return;
+    // Leads first (31 Dec 2026): the confirm step lives on the lead in Leads.
+    onClose(); navigate(`/admin/leads?open=${row.id}`); return;
     setBusy(true);
     const { data, error } = await (supabase as any).rpc(
       "convert_sales_lead_to_quotation",

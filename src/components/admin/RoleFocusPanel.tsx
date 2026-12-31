@@ -27,7 +27,7 @@ const adminActions: Action[] = [
 ];
 
 const officeActions: Action[] = [
-  { label: "Enquiries", sub: "New customer leads and inbox", to: "/admin/enquiries", icon: Inbox },
+  { label: "Leads", sub: "New customer leads, board and report", to: "/admin/leads", icon: Inbox },
   { label: "Quotations", sub: "Prepare, follow up and confirm", to: "/admin/quotations", icon: FileText },
   { label: "Measurements", sub: "Site visits, dimensions and photos", to: "/admin/measurement-tasks", icon: Ruler },
   { label: "Production", sub: "Custom-order work progress", to: "/admin/production", icon: BriefcaseBusiness },

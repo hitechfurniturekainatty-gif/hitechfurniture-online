@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 export function FurnitureWorkflowLauncher(){
   const { isAdmin } = useAuth();
   const steps = [
-    { to: "/admin/enquiries", label: "Enquiry", sub: "New showroom / website lead", icon: Inbox },
+    { to: "/admin/leads", label: "Enquiry", sub: "New showroom / website lead", icon: Inbox },
     { to: "/admin/quotations", label: "Quotation", sub: "Ready stock or custom order", icon: FileText },
     { to: "/admin/measurement-tasks", label: "Measurement", sub: "Site dimensions & photos", icon: Ruler },
     { to: "/admin/production", label: "Production", sub: "Custom furniture work", icon: Sofa },
