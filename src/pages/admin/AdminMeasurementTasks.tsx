@@ -213,9 +213,16 @@ const AdminMeasurementTasks = () => {
     }
   };
 
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!isOfficeStaff) return;
+    void supabase.from("profiles").select("user_id,display_name").then(({ data }) =>
+      setProfileNames(Object.fromEntries((data ?? []).filter((p) => p.display_name).map((p) => [p.user_id, p.display_name as string]))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOfficeStaff]);
   const staffName = (id: string) => {
     const s = staff.find((x) => x.user_id === id);
-    return s ? (s.display_name || s.email || id.slice(0, 8)) : id.slice(0, 8);
+    return s?.display_name || profileNames[id] || s?.email || id.slice(0, 8);
   };
 
   const deleteTask = async (t: Task) => {

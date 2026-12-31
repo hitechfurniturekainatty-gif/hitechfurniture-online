@@ -131,10 +131,7 @@ const AdminQuotations = () => {
   const [creatorMap, setCreatorMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [heldInLeads, setHeldInLeads] = useState(0);
-  useEffect(() => {
-    void supabase.from("quotations").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("held_in_lead", true)
-      .then(({ count }) => setHeldInLeads(count ?? 0));
-  }, []);
+
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
@@ -246,6 +243,9 @@ const AdminQuotations = () => {
 
   const load = async () => {
     setLoading(true);
+    // Leads first: how many quotation drafts still wait behind an open lead.
+    void supabase.from("quotations").select("id").is("deleted_at", null).eq("held_in_lead", true).limit(500)
+      .then(({ data }) => setHeldInLeads(data?.length ?? 0));
     const [{ data, error }, jRes, tqRes, itRes, leadRes] = await Promise.all([
       supabase
         .from("quotations")
