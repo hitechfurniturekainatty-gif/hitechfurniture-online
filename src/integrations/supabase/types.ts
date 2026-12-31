@@ -872,6 +872,7 @@ export type Database = {
           deleted_by: string | null
           draft_quotation_id: string | null
           id: string
+          lead_id: string | null
           requirement: string | null
           status: string
           updated_at: string
@@ -889,6 +890,7 @@ export type Database = {
           deleted_by?: string | null
           draft_quotation_id?: string | null
           id?: string
+          lead_id?: string | null
           requirement?: string | null
           status?: string
           updated_at?: string
@@ -906,6 +908,7 @@ export type Database = {
           deleted_by?: string | null
           draft_quotation_id?: string | null
           id?: string
+          lead_id?: string | null
           requirement?: string | null
           status?: string
           updated_at?: string
@@ -1984,6 +1987,7 @@ export type Database = {
           expected_delivery_date: string | null
           gst_amount: number
           gst_percent: number
+          held_in_lead: boolean
           id: string
           is_direct_order: boolean
           last_follow_up_at: string | null
@@ -2039,6 +2043,7 @@ export type Database = {
           expected_delivery_date?: string | null
           gst_amount?: number
           gst_percent?: number
+          held_in_lead?: boolean
           id?: string
           is_direct_order?: boolean
           last_follow_up_at?: string | null
@@ -2094,6 +2099,7 @@ export type Database = {
           expected_delivery_date?: string | null
           gst_amount?: number
           gst_percent?: number
+          held_in_lead?: boolean
           id?: string
           is_direct_order?: boolean
           last_follow_up_at?: string | null

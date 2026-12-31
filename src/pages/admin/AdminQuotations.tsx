@@ -130,6 +130,11 @@ const AdminQuotations = () => {
   const [channel, setChannel] = useState<Channel>("all");
   const [creatorMap, setCreatorMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [heldInLeads, setHeldInLeads] = useState(0);
+  useEffect(() => {
+    void supabase.from("quotations").select("id", { count: "exact", head: true }).is("deleted_at", null).eq("held_in_lead", true)
+      .then(({ count }) => setHeldInLeads(count ?? 0));
+  }, []);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
@@ -246,6 +251,7 @@ const AdminQuotations = () => {
         .from("quotations")
         .select("id, quotation_id, party_name, party_place, party_phone, quotation_date, status, total, created_at, created_by, updated_at, updated_by, document_type, service_type, salesperson_name, advance_amount, submitted_for_pricing_at, is_direct_order, source_task_id, lead_type, pipeline_stage, commercial_status, delivered_at, ob_trans_id, ob_quote_no")
         .is("deleted_at", null)
+        .eq("held_in_lead", false) // Leads first: a quotation waits in Leads until the customer confirms.
         .order("created_at", { ascending: false }),
       supabase.from("job_work_orders").select("quotation_id, status, warehouse_status").is("deleted_at", null),
       supabase.from("trip_quotations").select("quotation_id, delivered_at, trips:trip_id(status)") as any,
@@ -909,6 +915,11 @@ const AdminQuotations = () => {
               ? "Rejected Quotations"
               : "Quotations & Purchase Orders"}
           </h1>
+          {heldInLeads > 0 && (
+            <Link to="/admin/leads" className="mt-1 inline-block text-sm text-primary underline-offset-2 hover:underline">
+              {heldInLeads} quotation Leads-ൽ customer confirm ചെയ്യാൻ കാത്തിരിക്കുന്നു →
+            </Link>
+          )}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           {!isPO(docTab) && (

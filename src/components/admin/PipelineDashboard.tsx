@@ -35,7 +35,7 @@ export function usePipelineLive(): PipelineLive {
     (async () => {
       const db = supabase as any;
       const [qs, ls, so, pn] = await Promise.all([
-        db.from("quotations").select("id,quotation_id,party_name,party_place,status,commercial_status,pipeline_stage,confirmed_at,delivered_at,billed_at,document_type,expected_delivery_date,updated_at").is("deleted_at", null).neq("commercial_status", "lead").order("updated_at", { ascending: false }).limit(5000),
+        db.from("quotations").select("id,quotation_id,party_name,party_place,status,commercial_status,pipeline_stage,confirmed_at,delivered_at,billed_at,document_type,expected_delivery_date,updated_at").is("deleted_at", null).neq("commercial_status", "lead").eq("held_in_lead", false).order("updated_at", { ascending: false }).limit(5000),
         db.from("sales_leads").select("id,lead_code,customer_name,customer_place,status,converted_quotation_id,duplicate_of,next_follow_up_at,source,created_at").is("deleted_at", null).order("created_at", { ascending: false }).limit(5000),
         db.from("supplier_orders").select("id,quotation_id,supplier_name,item_text,expected_on,next_followup_on,received_on,status,details_sent_at").is("received_on", null).limit(5000),
         db.from("pipeline_notifications").select("id,title,body,created_at").order("created_at", { ascending: false }).limit(8),
@@ -58,10 +58,10 @@ export function usePipelineLive(): PipelineLive {
         if (j >= 2 && q.expected_delivery_date && q.expected_delivery_date < today) deliveryLate++;
       }
       const leads = (ls.data ?? []).filter((l: any) => !l.duplicate_of);
-      const open = leads.filter((l: any) => !l.converted_quotation_id && ["pending", "contacted"].includes(l.status));
+      const open = leads.filter((l: any) => ["pending", "contacted"].includes(l.status)); // a lead with a draft waiting behind it is still a lead
       let checked = new Set<string>();
       if (open.length) {
-        const f = await db.from("sales_lead_followups").select("lead_id").in("lead_id", open.map((l: any) => l.id)).in("outcome", ["interested", "showroom_visit", "quotation_requested"]);
+        const f = await db.from("sales_lead_followups").select("lead_id").in("lead_id", open.map((l: any) => l.id)).in("outcome", ["interested", "showroom_visit", "quotation_requested", "measurement_assigned", "measurement_done"]);
         if (!f.error) checked = new Set((f.data ?? []).map((x: any) => x.lead_id));
       }
       let followLate = 0;

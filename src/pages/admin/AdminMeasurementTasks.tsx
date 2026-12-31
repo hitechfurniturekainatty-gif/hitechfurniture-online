@@ -197,6 +197,8 @@ const AdminMeasurementTasks = () => {
     }
 
         q = created;
+        // Leads first: a measurement draft waits behind its lead until the customer confirms.
+        try { await (supabase as any).rpc("link_quote_lead", { p_quotation_id: created.id }); } catch { /* the draft is saved; the lead link is retried from Leads */ }
       }
       const { data: linked, error: linkError } = await supabase.from("measurement_tasks")
         .update({ draft_quotation_id: q.id, status: "in_progress" })
@@ -318,6 +320,7 @@ const AdminMeasurementTasks = () => {
       <MeasurementReply task={replyTask} onClose={() => setReplyTask(null)} onSaved={load} />
       {diaryParams.get("task") && tasks.find(t => t.id === diaryParams.get("task")) && <section className="mb-5 rounded-2xl border-2 border-teal-500 p-3"><p className="mb-2 text-sm font-semibold">Opened from My Diary</p><TaskCard t={tasks.find(t => t.id === diaryParams.get("task"))!} mine={tasks.find(t => t.id === diaryParams.get("task"))?.assigned_to === user?.id} /></section>}
       {isOfficeStaff && <label className="mb-4 block">Monitor staff<select className="ml-3 rounded border p-2" value={staffFilter} onChange={e => setStaffFilter(e.target.value)}><option value="all">All staff</option>{staff.map(s => <option key={s.user_id} value={s.user_id}>{s.display_name || s.email}</option>)}</select></label>}
+      {isOfficeStaff && <MeasurementDayReport tasks={monitored} routes={routes} staffName={staffName} />}
       <div className="mb-4 grid grid-cols-3 gap-3">
         {[['Pending', monitored.filter(t => t.status === 'pending').length], ['In progress', monitored.filter(t => t.status === 'in_progress').length], ['Completed', monitored.filter(t => t.status === 'completed').length]].map(([label,count]) => <div key={label} className="rounded-xl border bg-muted/30 p-3"><p className="text-sm">{label}</p><p className="text-2xl font-semibold">{count}</p></div>)}
       </div>
@@ -428,5 +431,46 @@ const AdminMeasurementTasks = () => {
     </AdminShell>
   );
 };
+
+/** Today's measurement work: given today, done today and still pending, per staff member and per route (with a map). */
+export function MeasurementDayReport({ tasks, routes, staffName }: { tasks: Task[]; routes: { id: string; name: string }[]; staffName: (id: string) => string }) {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const dayOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
+  const given = tasks.filter((t) => dayOf(t.created_at) === today);
+  const doneToday = tasks.filter((t) => t.status === "completed" && dayOf(t.completed_at) === today);
+  const pending = tasks.filter((t) => t.status !== "completed");
+  const people = [...new Set([...given, ...doneToday, ...pending].map((t) => t.assigned_to || ""))];
+  const byRoute = new Map<string, Task[]>();
+  for (const t of pending) { const k = t.delivery_route_id || ""; byRoute.set(k, [...(byRoute.get(k) ?? []), t]); }
+  const routeName = (id: string) => (id ? routes.find((r) => r.id === id)?.name ?? "Route" : "Route ഇട്ടിട്ടില്ല");
+  const mapLink = (list: Task[]) => {
+    const stops = [...new Set(list.map((t) => (t.customer_address || t.customer_place || "").trim()).filter(Boolean))].slice(0, 9);
+    if (!stops.length) return null;
+    const dest = stops[stops.length - 1];
+    const via = stops.slice(0, -1).map((x) => `${x}, Kerala`).join("|");
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent("Hitech Furniture, Kalpetta")}&destination=${encodeURIComponent(`${dest}, Kerala`)}${via ? `&waypoints=${encodeURIComponent(via)}` : ""}`;
+  };
+  return (
+    <details className="mb-4 rounded-2xl border bg-card p-3" open>
+      <summary className="cursor-pointer font-semibold">ഇന്നത്തെ measurement report</summary>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-xl bg-muted/40 p-2"><p className="text-xs text-muted-foreground">ഇന്ന് കൊടുത്തത്</p><p className="text-2xl font-semibold">{given.length}</p></div>
+        <div className="rounded-xl bg-emerald-50 p-2 dark:bg-emerald-950/30"><p className="text-xs text-muted-foreground">ഇന്ന് ചെയ്തത്</p><p className="text-2xl font-semibold text-emerald-700">{doneToday.length}</p></div>
+        <div className="rounded-xl bg-amber-50 p-2 dark:bg-amber-950/30"><p className="text-xs text-muted-foreground">ബാക്കി</p><p className="text-2xl font-semibold text-amber-700">{pending.length}</p></div>
+      </div>
+      {people.length > 0 && (
+        <table className="mt-3 w-full text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1">Staff</th><th className="text-right">കൊടുത്തത്</th><th className="text-right">ചെയ്തത്</th><th className="text-right">ബാക്കി</th></tr></thead>
+          <tbody>{people.map((id) => <tr key={id || "pool"} className="border-t"><td className="py-1">{id ? staffName(id) : "Shared pool"}</td><td className="text-right">{given.filter((t) => (t.assigned_to || "") === id).length}</td><td className="text-right">{doneToday.filter((t) => (t.assigned_to || "") === id).length}</td><td className="text-right font-semibold">{pending.filter((t) => (t.assigned_to || "") === id).length}</td></tr>)}</tbody></table>
+      )}
+      {byRoute.size > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-semibold">Route തിരിച്ച് ബാക്കി</p>
+        {[...byRoute.entries()].map(([rid, list]) => { const link = mapLink(list); return (
+          <div key={rid || "none"} className="rounded-xl border p-2 text-sm">
+            <div className="flex items-center justify-between gap-2"><b>{routeName(rid)} · {list.length}</b>{link && <a href={link} target="_blank" rel="noreferrer" className="rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted">Map-ൽ വഴി കാണുക</a>}</div>
+            <p className="mt-1 text-xs text-muted-foreground">{list.map((t) => `${t.customer_name} (${t.customer_place}${t.visit_date ? `, ${new Date(t.visit_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""})`).join(" · ")}</p>
+          </div>); })}
+      </div>}
+    </details>
+  );
+}
 
 export default AdminMeasurementTasks;

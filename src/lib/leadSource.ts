@@ -15,11 +15,16 @@ export const LEAD_OUTCOMES = [
   ["interested", "👍 താല്പര്യമുണ്ട്"],
   ["showroom_visit", "🏬 Showroom-ൽ വരാമെന്ന് പറഞ്ഞു"],
   ["quotation_requested", "📄 Quotation ചോദിച്ചു"],
+  ["confirmed", "✅ Customer confirm ചെയ്തു"],
+  ["advance_received", "💰 Advance കിട്ടി"],
   ["not_interested", "👎 വേണ്ട എന്ന് പറഞ്ഞു"],
   ["note", "📝 Note മാത്രം"],
 ] as const;
 export type LeadOutcome = (typeof LEAD_OUTCOMES)[number][0];
-export const leadOutcomeLabel = (o?: string | null) => LEAD_OUTCOMES.find(([v]) => v === o)?.[1] ?? "📝 Note";
+const SYSTEM_OUTCOMES: Record<string, string> = { measurement_assigned: "📏 Measurement-ന് കൊടുത്തു", measurement_done: "📐 അളവ് കിട്ടി" };
+export const leadOutcomeLabel = (o?: string | null) => LEAD_OUTCOMES.find(([v]) => v === o)?.[1] ?? SYSTEM_OUTCOMES[o ?? ""] ?? "📝 Note";
+/** A lead becomes a quotation only after one of these is logged (Harshid, 31 Dec 2026). */
+export const CONFIRM_OUTCOMES = [["confirmed", "✅ Customer confirm ചെയ്തു"], ["advance_received", "💰 Advance കിട്ടി"]] as const;
 /** Why a lead was lost or cancelled (sales_leads.lost_reason). */
 export const LOST_REASONS = ["വില കൂടുതൽ · Price too high","വേറെ കടയിൽ നിന്ന് വാങ്ങി · Bought elsewhere","മറുപടിയില്ല · No response","ഇപ്പോൾ വേണ്ട, പിന്നീട് · Not now / later","Design / size ശരിയായില്ല · Product not suitable","Delivery സമയം · Delivery time","Duplicate / തെറ്റായ enquiry · Duplicate or spam","മറ്റുള്ളവ · Other"] as const;
 /** Quick next-follow-up choices: days from now at 10:30, skipping Sunday. */

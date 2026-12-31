@@ -25,7 +25,7 @@ export type RouteKey =
   | "quote_measurement" | "measurement_quote" | "quote_reject" | "quote_order_advance"
   | "quote_order_no_advance" | "order_shop_stock" | "order_creditor" | "shop_billing"
   | "creditor_billing" | "order_jump" | "billing_delivery" | "order_deliver_unbilled"
-  | "delivery_done" | "done_balance" | "done_review" | "bill_before_arrival";
+  | "delivery_done" | "done_balance" | "done_review" | "bill_before_arrival" | "lead_measurement";
 
 export type PipelineRoute = {
   key: RouteKey;
@@ -61,7 +61,8 @@ export const NODES: PipelineNode[] = [
 
 export const ROUTES: PipelineRoute[] = [
   { key: "lead_check", from: "lead", to: "check", label: "വിളിക്കുക", how: "Lead തുറന്ന് Call, പിന്നെ call-ന്റെ ഫലം രേഖപ്പെടുത്തുക", locked: true, defaultOn: true },
-  { key: "check_quote", from: "check", to: "quote", label: "ഉറപ്പിച്ചു", how: "Lead → Convert to quotation (check round കഴിഞ്ഞ്)", locked: true, defaultOn: true },
+  { key: "check_quote", from: "check", to: "quote", label: "Confirm / Advance", how: "Leads → Confirm · Quotation-ലേക്ക് (customer confirm ചെയ്തു / advance കിട്ടി)", locked: true, defaultOn: true },
+  { key: "lead_measurement", from: "check", to: "measure", label: "അളവ്", labelAt: [300, 172], how: "Leads → Measurement (lead ഇവിടെ തന്നെ നിൽക്കും, അളവ് കിട്ടിയാൽ lead-ൽ വരും)", offMeans: "Off ആണെങ്കിൽ Leads-ൽ Measurement button ഉണ്ടാകില്ല; quotation-ൽ നിന്ന് മാത്രം.", defaultOn: true, path: "M240 142 C 300 150, 316 180, 316 214" },
   { key: "lead_direct_quote", from: "lead", to: "quote", label: "check ഇല്ലാതെ", how: "Lead → Convert to quotation, വിളിച്ച് ഉറപ്പിക്കാതെ നേരിട്ട്", offMeans: "Off ആണെങ്കിൽ check round കഴിയാതെ quotation ഉണ്ടാക്കാൻ പറ്റില്ല.", defaultOn: false, path: "M240 36 C 352 36, 352 234, 240 234", labelAt: [312, 126] },
   { key: "lead_lost", from: "check", to: "lost", label: "വേണ്ട", labelAt: [100, 126], how: "Lead form-ൽ Status: Lost, കാരണം തിരഞ്ഞെടുക്കുക", locked: true, defaultOn: true },
   { key: "quote_measurement", from: "quote", to: "measure", label: "അളവ്", labelAt: [260, 228], how: "Quotation → Order actions → Assign measurement", offMeans: "Off ആണെങ്കിൽ Assign measurement button ഉണ്ടാകില്ല.", defaultOn: true },
@@ -82,7 +83,7 @@ export const ROUTES: PipelineRoute[] = [
   { key: "done_review", from: "done", to: "review", label: "Review", how: "പിറ്റേന്ന് 11 മണിക്ക് staff-ന് review reminder", offMeans: "Off ആണെങ്കിൽ review reminder വരില്ല.", defaultOn: true },
 ];
 
-export const SOURCES_NOTE = "Website, App, Instagram DM, Facebook Messenger, Meta lead-form, WhatsApp, Walk-in, Phone call: ഇവയിൽ നിന്ന് വരുന്ന lead എപ്പോഴും save ആകും. ഒരു customer-ഉം നഷ്ടപ്പെടാതിരിക്കാൻ ഈ വഴി off ആക്കാൻ പറ്റില്ല.";
+export const SOURCES_NOTE = "Output Books quotation, Website enquiry form, Meta lead-form, Walk-in, Phone call: എല്ലാം ആദ്യം Leads-ൽ വരും, നേരെ Quotations-ലേക്ക് പോകില്ല. Instagram / Facebook / WhatsApp-ൽ വെറുതെ chat ചെയ്താൽ lead ആകില്ല; customer phone number തന്ന് enquiry form fill ചെയ്താൽ lead ആകും.";
 
 export const nodeById = (id: NodeId) => NODES.find((n) => n.id === id)!;
 

@@ -9,7 +9,7 @@ const rows = [...seed.matchAll(/\('([a-z_]+)',\s+(true|false),\s+(true|false)\)/
 
 describe("pipeline map", () => {
   it("has a database switch for every arrow, and no extra switches", () => {
-    expect(rows.map((r) => r.key).sort()).toEqual(ROUTES.map((r) => r.key).concat("sources_lead").sort());
+    expect(rows.map((r) => r.key).sort()).toEqual([...ROUTES.map((r) => r.key as string), "sources_lead", "social_chat_lead"].sort());
   });
   it("uses the same locked flag and default as the database", () => {
     for (const r of ROUTES) {
