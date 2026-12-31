@@ -89,6 +89,18 @@ const COMMON_FAQ: ManualSection = {
 export const ROLE_MANUALS: Record<AppRole, ManualSection[]> = {
   admin: [
     {
+      title: "Leads: ആദ്യം എല്ലാം ഇവിടെ (31 Dec 2026)",
+      bullets: [
+        "എല്ലാ enquiry-യും (Output Books quotation, website form, walk-in, phone call) ആദ്യം Sales → Leads & Follow-up-ൽ വരും. നേരെ Quotations-ലേക്ക് പോകില്ല.",
+        "Instagram / Facebook / WhatsApp-ൽ വെറുതെ chat ചെയ്താൽ lead ആകില്ല. Customer phone number തന്നാൽ bot enquiry form link അയക്കും; form fill ചെയ്താൽ lead വരും.",
+        "Leads-ന് മൂന്ന് view: Board (stage), List (follow-up), Report (ഓരോ lead-ഉം എന്തായി).",
+        "Board: പുതിയത് → വിളിച്ചു → Showroom visit → Measurement → Quotation → Order, പിന്നെ Lost. Card വലിച്ചിടുക, അല്ലെങ്കിൽ Open അമർത്തി result എഴുതുക.",
+        "Quotation-ലേക്ക് ഇട്ടാൽ draft ഉണ്ടാകും, lead Leads-ൽ തന്നെ. Order-ലേക്ക് ഇടുമ്പോൾ 'Customer confirm ചെയ്തു' / 'Advance കിട്ടി' തിരഞ്ഞെടുക്കണം; അപ്പോൾ മാത്രം Quotations & Orders-ലേക്ക് പോകും.",
+        "വേണ്ടെങ്കിൽ Lost-ലേക്ക് ഇട്ട് കാരണം തിരഞ്ഞെടുക്കുക. അതിന്റെ quotation draft തനിയെ Rejected ആകും. ഒന്നും delete ആകില്ല.",
+        "Measurement: lead-ൽ നിന്നോ quotation-ൽ നിന്നോ കൊടുക്കാം. അളവ് കിട്ടിയാൽ lead-ൽ 'അളവ് കിട്ടി' വരും, follow-up ഇന്നത്തേക്ക് ആകും.",
+      ],
+    },
+    {
       title: "Your daily workflow",
       bullets: [
         "Open Overview to see live counts across all 6 pipeline stages.",
@@ -110,6 +122,18 @@ export const ROLE_MANUALS: Record<AppRole, ManualSection[]> = {
     COMMON_FAQ,
   ],
   staff: [
+    {
+      title: "Leads: ആദ്യം എല്ലാം ഇവിടെ (31 Dec 2026)",
+      bullets: [
+        "എല്ലാ enquiry-യും (Output Books quotation, website form, walk-in, phone call) ആദ്യം Sales → Leads & Follow-up-ൽ വരും. നേരെ Quotations-ലേക്ക് പോകില്ല.",
+        "Instagram / Facebook / WhatsApp-ൽ വെറുതെ chat ചെയ്താൽ lead ആകില്ല. Customer phone number തന്നാൽ bot enquiry form link അയക്കും; form fill ചെയ്താൽ lead വരും.",
+        "Leads-ന് മൂന്ന് view: Board (stage), List (follow-up), Report (ഓരോ lead-ഉം എന്തായി).",
+        "Board: പുതിയത് → വിളിച്ചു → Showroom visit → Measurement → Quotation → Order, പിന്നെ Lost. Card വലിച്ചിടുക, അല്ലെങ്കിൽ Open അമർത്തി result എഴുതുക.",
+        "Quotation-ലേക്ക് ഇട്ടാൽ draft ഉണ്ടാകും, lead Leads-ൽ തന്നെ. Order-ലേക്ക് ഇടുമ്പോൾ 'Customer confirm ചെയ്തു' / 'Advance കിട്ടി' തിരഞ്ഞെടുക്കണം; അപ്പോൾ മാത്രം Quotations & Orders-ലേക്ക് പോകും.",
+        "വേണ്ടെങ്കിൽ Lost-ലേക്ക് ഇട്ട് കാരണം തിരഞ്ഞെടുക്കുക. അതിന്റെ quotation draft തനിയെ Rejected ആകും. ഒന്നും delete ആകില്ല.",
+        "Measurement: lead-ൽ നിന്നോ quotation-ൽ നിന്നോ കൊടുക്കാം. അളവ് കിട്ടിയാൽ lead-ൽ 'അളവ് കിട്ടി' വരും, follow-up ഇന്നത്തേക്ക് ആകും.",
+      ],
+    },
     {
       title: "Your daily workflow (OPS)",
       bullets: [
@@ -133,9 +157,9 @@ export const ROLE_MANUALS: Record<AppRole, ManualSection[]> = {
     {
       title: "Your daily workflow",
       bullets: [
-        "Open My Work to see tasks assigned to you today.",
-        "Visit the site, take measurements and photos, fill them into the draft quotation.",
-        "When done, click Submit — this moves the file to OPS for pricing. You can no longer edit it after this.",
+        "Sales → Measurement Tasks തുറക്കുക: നിങ്ങൾക്ക് കിട്ടിയ jobs (lead-ൽ നിന്നോ quotation-ൽ നിന്നോ) അവിടെ കാണാം.",
+        "സ്ഥലത്ത് പോയി അളവും ഫോട്ടോയും എടുത്ത് task-ൽ ചേർത്ത് Submit ചെയ്യുക. അളവ് lead / quotation-ലേക്ക് പോകും, office-ന് alert കിട്ടും.",
+        "മുകളിലെ 'ഇന്നത്തെ measurement report'-ൽ ഇന്ന് കിട്ടിയത്, ചെയ്തത്, ബാക്കി, route തിരിച്ച് Map link എന്നിവ കാണാം.",
       ],
     },
     {
