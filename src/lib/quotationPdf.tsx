@@ -4,7 +4,7 @@ import sealSign from "@/assets/hitech-seal-signed.png?inline";
 import headerArt from "@/assets/quote-header-art.jpg?inline";
 import footerWave from "@/assets/quote-footer-wave.png";
 import { BANK_DETAILS, COMPANY } from "./companyInfo";
-import { firstUrl } from "./firstUrl";
+import { allUrls, firstUrl } from "./firstUrl";
 import { itemPhotoRoles, REFERENCE_LABEL } from "./itemPhotos";
 import { isCustomItem } from "./orderPhotoGate";
 
@@ -683,8 +683,6 @@ export async function generateQuotationPdf(q: QuotationPdfData, options: PdfRend
 
 // A4 usable width with 28pt page padding = 595 - 56 = 539pt
 // Column widths sum to 539: SL(22) + Item(110) + Photo(90) + Measurement(130) + Catalog(130) + Qty(57)
-const JW_COLS = { sl: 22, item: 110, photo: 90, meas: 130, cat: 130, qty: 57 };
-
 const jwStyles = StyleSheet.create({
   page: { paddingTop: 28, paddingBottom: 40, paddingHorizontal: 28, fontFamily: "Helvetica", color: "#292522", fontSize: 10, backgroundColor: "#FFFFFF" },
 
@@ -702,25 +700,20 @@ const jwStyles = StyleSheet.create({
   metaLabel: { fontSize: 7.5, color: "#655B52", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 2 },
   metaValue: { fontSize: 11, fontWeight: 700, color: "#292522" },
 
-  table: { borderWidth: 0.75, borderColor: "#5E2D05", borderRadius: 2, marginBottom: 10 },
-  tHead: { flexDirection: "row", backgroundColor: "#5E2D05" },
-  th: { color: "#FFFFFF", fontSize: 9, fontWeight: 700, padding: 6, borderRightWidth: 0.5, borderRightColor: "#FFFFFF", textTransform: "uppercase", letterSpacing: 0.4 },
-  tRow: { flexDirection: "row", borderTopWidth: 0.5, borderTopColor: "#5E2D05", alignItems: "stretch" },
-  tRowAlt: { backgroundColor: "#FAFCFC" },
-  td: { padding: 6, borderRightWidth: 0.5, borderRightColor: "#D8DEDF", justifyContent: "flex-start" },
-
-  cellSl: { fontSize: 11, fontWeight: 700, color: "#5E2D05", textAlign: "center" },
-  cellItem: { fontSize: 10, color: "#292522", lineHeight: 1.35 },
-  cellQty: { fontSize: 14, fontWeight: 700, color: "#5E2D05", textAlign: "center" },
-
-  photoBox: { width: 96, height: 96, alignSelf: "center", borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" },
-  photoImg: { width: 92, height: 92, objectFit: "contain" },
-  photoEmpty: { fontSize: 7.5, color: "#9AA8AA" },
-
-  measText: { fontSize: 10, color: "#292522", marginBottom: 4 },
-  sketchLabel: { fontSize: 7, color: "#655B52", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 2, marginBottom: 2 },
-  sketchBox: { width: "100%", height: 80, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" },
-  sketchImg: { width: 178, height: 76, objectFit: "contain" },
+  itemBlock: { borderWidth: 0.75, borderColor: "#5E2D05", borderRadius: 2, marginBottom: 12 },
+  itemHead: { flexDirection: "row", alignItems: "center", backgroundColor: "#5E2D05", paddingVertical: 6, paddingHorizontal: 8 },
+  itemNo: { width: 24, fontSize: 13, fontWeight: 700, color: "#FFFFFF" },
+  itemName: { flex: 1, fontSize: 13, fontWeight: 700, color: "#FFFFFF" },
+  itemQty: { marginLeft: 8, fontSize: 14, fontWeight: 700, color: "#5E2D05", backgroundColor: "#FFFFFF", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 3 },
+  itemDetails: { paddingHorizontal: 8, paddingTop: 6 },
+  itemDetailText: { fontSize: 11.5, color: "#292522", lineHeight: 1.4, marginBottom: 2 },
+  photoRow: { flexDirection: "row", gap: 8, padding: 8 },
+  photoCell: { flex: 1 },
+  bigPhoto: { height: 205, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
+  bigPhotoImg: { width: "100%", height: "100%", objectFit: "contain" },
+  photoLabel: { fontSize: 9, color: "#655B52", textAlign: "center", marginTop: 3 },
+  photoFailed: { fontSize: 10, color: "#B42318", textAlign: "center", padding: 8 },
+  noPhoto: { fontSize: 10, color: "#655B52", padding: 8 },
 
   notesBox: { marginTop: 8, padding: 8, borderWidth: 0.5, borderColor: "#D8DEDF", borderRadius: 4, backgroundColor: "#FAFCFC" },
   notesTitle: { fontSize: 9, fontWeight: 700, color: "#5E2D05", marginBottom: 3, textTransform: "uppercase", letterSpacing: 0.5 },
@@ -756,16 +749,35 @@ export type JobWorkPdfData = {
     site_photos?: string | null;
     fulfillment_route?: string | null;
     stock_decision?: string | null;
-    /** Set internally during PDF generation: list of data-URI sketches/cloth refs. */
-    measurement_images?: string[];
-    catalog_images?: string[];
-    sketch_data_uri?: string | null;
-    site_photos_data?: string[];
-  /** Set internally: every other photo of the item (2nd, 3rd ...), as data URIs. */
-  item_images_extra?: string[];
+    /** Set internally during PDF generation: every photo of the item, in print order. */
+    slip_photos?: JobSlipPhoto[];
     quantity: number;
   }[];
 };
+
+/** One photo on the slip. `src` null = it could not be loaded: the slip says so, never drops it silently. */
+export type JobSlipPhoto = { label: string; src: string | null };
+
+/** Two photos per row; a single photo gets the full width. */
+export function jobPhotoRows(photos: JobSlipPhoto[]): JobSlipPhoto[][] {
+  const rows: JobSlipPhoto[][] = [];
+  for (let i = 0; i < photos.length; i += 2) rows.push(photos.slice(i, i + 2));
+  return rows;
+}
+
+const JobPhotoRow = ({ photos, no }: { photos: JobSlipPhoto[]; no: number }) => (
+  <View style={jwStyles.photoRow} wrap={false}>
+    {photos.map((p, k) => (
+      <View key={k} style={jwStyles.photoCell}>
+        <View style={jwStyles.bigPhoto}>
+          {p.src ? <Image src={p.src} style={jwStyles.bigPhotoImg} />
+            : <Text style={jwStyles.photoFailed}>PHOTO NOT LOADED - make this PDF again</Text>}
+        </View>
+        <Text style={jwStyles.photoLabel}>{`No. ${no} · ${p.label}`}</Text>
+      </View>
+    ))}
+  </View>
+);
 
 const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
   <Document>
@@ -782,12 +794,12 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
       <Text style={jwStyles.hTitle}>JOB WORK ORDER</Text>
 
       <View style={jwStyles.metaStrip}>
-        <View style={jwStyles.metaCell}>
+        {d.recipient !== "creditor" && <View style={jwStyles.metaCell}>
           <Text style={jwStyles.metaLabel}>Customer</Text>
           <Text style={jwStyles.metaValue}>{d.customer_name || "-"}</Text>
           <Text style={[jwStyles.metaLabel, { marginTop: 5 }]}>Place</Text>
           <Text style={jwStyles.metaValue}>{d.customer_place || "-"}</Text>
-        </View>
+        </View>}
         <View style={jwStyles.metaCell}>
           <Text style={jwStyles.metaLabel}>Quotation</Text>
           <Text style={jwStyles.metaValue}>{d.quotation_id}</Text>
@@ -802,105 +814,30 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
         </View>
       </View>
 
-      <View style={jwStyles.table}>
-        <View style={jwStyles.tHead} fixed>
-          <Text style={[jwStyles.th, { width: JW_COLS.sl, textAlign: "center" }]}>SL</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.item }]}>Item</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.photo, textAlign: "center" }]}>Photo</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.meas }]}>Measurement</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.cat }]}>{d.recipient === "creditor" ? "Model reference" : "Catalog"}</Text>
-          <Text style={[jwStyles.th, { width: JW_COLS.qty, textAlign: "center", borderRightWidth: 0 }]}>Qty</Text>
-        </View>
-
-        {d.items.map((it, i) => (
-          <View key={i} style={[jwStyles.tRow, i % 2 === 1 ? jwStyles.tRowAlt : {}]} wrap={false}>
-            <View style={[jwStyles.td, { width: JW_COLS.sl, justifyContent: "center" }]}>
-              <Text style={jwStyles.cellSl}>{i + 1}</Text>
-            </View>
-            <View style={[jwStyles.td, { width: JW_COLS.item }]}>
-              <View style={jwStyles.cellItem}>
-                <Text>{it.description || "-"}</Text>
-                {it.item_notes?.trim() ? (
-                  <Text style={{ marginTop: 3, fontSize: 8.5, color: "#52666A", lineHeight: 1.35 }}>{it.item_notes}</Text>
-                ) : null}
+      {d.items.map((it, i) => {
+        const rows = jobPhotoRows(it.slip_photos ?? []);
+        const details = [it.item_notes, it.measurement ? `Measurement: ${it.measurement}` : null, it.catalog_text ? `${d.recipient === "creditor" ? "Model" : "Catalog"}: ${it.catalog_text}` : null]
+          .map((t) => t?.trim()).filter(Boolean) as string[];
+        return (
+          <View key={i} style={jwStyles.itemBlock} wrap={rows.length > 2}>
+            {/* Up to 4 photos: the whole item stays on one page. More: heading and first row stay together. */}
+            <View wrap={false}>
+              <View style={jwStyles.itemHead}>
+                <Text style={jwStyles.itemNo}>{i + 1}</Text>
+                <Text style={jwStyles.itemName}>{it.description || "-"}</Text>
+                <Text style={jwStyles.itemQty}>QTY: {it.quantity}</Text>
               </View>
-            </View>
-            <View style={[jwStyles.td, { width: JW_COLS.photo, justifyContent: "center" }]}>
-              <View style={[jwStyles.photoBox, { width: 80, height: 80 }]}>
-                {it.item_image_url && it.item_image_url.startsWith("data:") ? (
-                  <Image src={it.item_image_url} style={{ width: 76, height: 76, objectFit: "contain" }} />
-                ) : (
-                  <Text style={jwStyles.photoEmpty}>No photo</Text>
-                )}
-              </View>
-              {(it.item_images_extra ?? []).length > 0 && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 3, gap: 3, width: 80 }}>
-                  {(it.item_images_extra ?? []).map((src, k) => (
-                    <View key={`x-${k}`} style={{ width: 38, height: 38, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" }}>
-                      <Image src={src} style={{ width: 35, height: 35, objectFit: "contain" }} />
-                    </View>
-                  ))}
+              {details.length > 0 && (
+                <View style={jwStyles.itemDetails}>
+                  {details.map((t, k) => <Text key={k} style={jwStyles.itemDetailText}>{t}</Text>)}
                 </View>
               )}
+              {rows.length ? <JobPhotoRow photos={rows[0]} no={i + 1} /> : <Text style={jwStyles.noPhoto}>No photo added for this item</Text>}
             </View>
-            <View style={[jwStyles.td, { width: JW_COLS.meas }]}>
-              {it.measurement ? (
-                <Text style={jwStyles.measText}>{it.measurement}</Text>
-              ) : (
-                (it.measurement_images ?? []).filter((s) => s && s.startsWith("data:")).length === 0 && <Text style={[jwStyles.measText, { color: "#9AA8AA" }]}>-</Text>
-              )}
-              {(it.measurement_images ?? []).filter((s) => s && s.startsWith("data:")).length > 0 && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
-                  {(it.measurement_images ?? []).filter((s) => s && s.startsWith("data:")).map((src, k) => (
-                    <View key={k} style={{ width: 58, height: 58, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" }}>
-                      <Image src={src} style={{ width: 54, height: 54, objectFit: "contain" }} />
-                    </View>
-                  ))}
-                </View>
-              )}
-              {it.sketch_data_uri && (
-                <View style={{ marginTop: 4 }}>
-                  <Text style={jwStyles.sketchLabel}>Sketch</Text>
-                  <View style={jwStyles.sketchBox}>
-                    <Image src={it.sketch_data_uri} style={jwStyles.sketchImg} />
-                  </View>
-                </View>
-              )}
-              {(it.site_photos_data ?? []).length > 0 && (
-                <View style={{ marginTop: 4 }}>
-                  <Text style={jwStyles.sketchLabel}>Site photos</Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
-                    {(it.site_photos_data ?? []).map((src, k) => (
-                      <View key={`site-${k}`} style={{ width: 58, height: 58, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" }}>
-                        <Image src={src} style={{ width: 54, height: 54, objectFit: "contain" }} />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-            <View style={[jwStyles.td, { width: JW_COLS.cat }]}>
-              {it.catalog_text ? (
-                <Text style={jwStyles.measText}>{it.catalog_text}</Text>
-              ) : (
-                (it.catalog_images ?? []).filter((s) => s && s.startsWith("data:")).length === 0 && <Text style={[jwStyles.measText, { color: "#9AA8AA" }]}>-</Text>
-              )}
-              {(it.catalog_images ?? []).filter((s) => s && s.startsWith("data:")).length > 0 && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
-                  {(it.catalog_images ?? []).filter((s) => s && s.startsWith("data:")).map((src, k) => (
-                    <View key={k} style={{ width: 58, height: 58, borderWidth: 0.5, borderColor: "#D8DEDF", alignItems: "center", justifyContent: "center", backgroundColor: "#FAFCFC" }}>
-                      <Image src={src} style={{ width: 54, height: 54, objectFit: "contain" }} />
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-            <View style={[jwStyles.td, { width: JW_COLS.qty, justifyContent: "center", borderRightWidth: 0 }]}>
-              <Text style={jwStyles.cellQty}>{it.quantity}</Text>
-            </View>
+            {rows.slice(1).map((r, k) => <JobPhotoRow key={k} photos={r} no={i + 1} />)}
           </View>
-        ))}
-      </View>
+        );
+      })}
 
       {d.notes && d.notes.trim() !== "" && (
         <View style={jwStyles.notesBox} wrap={false}>
@@ -927,47 +864,30 @@ const JobWorkDoc = ({ d }: { d: JobWorkPdfData }) => (
 );
 
 export async function generateJobWorkPdf(d: JobWorkPdfData, options: PdfRenderOptions = {}): Promise<Blob> {
-  const imageOptions = options.image ?? {};
-  const splitUrls = (raw: string | null) =>
-    (raw ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  // The maker works from these photos (cloth codes, catalogue pages), so they stay sharp
+  // even when a caller asks for a small file.
+  const image: PdfImageOptions = {
+    maxSide: Math.max(1400, options.image?.maxSide ?? 0),
+    jpegQuality: Math.max(0.82, options.image?.jpegQuality ?? 0),
+  };
+  const loadPhoto = async (label: string, url: string): Promise<JobSlipPhoto> =>
+    ({ label, src: (await toDataUri(url, image)) ?? (await toDataUri(url, image)) });
 
   const items = await Promise.all(
     d.items.map(async (it) => {
-      const measUrls = splitUrls(it.measurement_image_url);
-      // Custom (made-to-order) item: the catalog photo is not the piece — keep it off the job card.
-      const catUrls = isCustomItem(it) && d.recipient !== "creditor" ? [] : splitUrls(it.catalog_image_url);
-      const siteUrls = splitUrls(it.site_photos ?? null);
-      // 26 Dec 2026: all item photos go to the worker / creditor, not only the first one.
-      const itemUrls = splitUrls(it.item_image_url);
-      const [measDataUris, catDataUris, siteDataUris, itemUri, sketchUri, extraDataUris] = await Promise.all([
-        Promise.all(measUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
-          arr.filter((u): u is string => !!u)
-        ),
-        Promise.all(catUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
-          arr.filter((u): u is string => !!u)
-        ),
-        Promise.all(siteUrls.map((u) => toDataUri(u, imageOptions))).then((arr) =>
-          arr.filter((u): u is string => !!u)
-        ),
-        toDataUri(firstUrl(it.item_image_url), imageOptions),
-        toDataUri(it.sketch_url ?? null, imageOptions),
-        Promise.all(itemUrls.slice(1).map((u) => toDataUri(u, imageOptions))).then((arr) =>
-          arr.filter((u): u is string => !!u && u.startsWith("data:"))
-        ),
-      ]);
-      return {
-        ...it,
-        item_image_url: itemUri,
-        measurement_image_url: measDataUris[0] ?? null,
-        measurement_images: measDataUris,
-        catalog_image_url: catDataUris[0] ?? null,
-        catalog_images: catDataUris,
-        sketch_data_uri: sketchUri,
-        site_photos_data: siteDataUris,
-        item_images_extra: extraDataUris,
-      };
+      const main = allUrls(it.item_image_url);
+      // Custom (made-to-order) item: the catalog photo is not the piece, so keep it off the worker's job card.
+      const catalog = isCustomItem(it) && d.recipient !== "creditor" ? [] : allUrls(it.catalog_image_url);
+      const named = (label: string, urls: string[]) => urls.map((url, k) => ({ url, label: urls.length > 1 ? `${label} ${k + 1}` : label }));
+      const wanted = [
+        ...named("Item photo", main),
+        ...named(d.recipient === "creditor" ? "Model reference" : "Catalog", catalog),
+        ...named("Sketch", allUrls(it.sketch_url)),
+        ...named("Measurement", allUrls(it.measurement_image_url)),
+        ...named("Site photo", allUrls(it.site_photos)),
+      ].filter((p, k, all) => all.findIndex((x) => x.url === p.url) === k);
+      return { ...it, slip_photos: await Promise.all(wanted.map((p) => loadPhoto(p.label, p.url))) };
     })
   );
-  const safe = { ...d, items };
-  return await pdf(<JobWorkDoc d={safe} />).toBlob();
+  return await pdf(<JobWorkDoc d={{ ...d, items }} />).toBlob();
 }

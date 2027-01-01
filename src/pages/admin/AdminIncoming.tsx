@@ -132,7 +132,7 @@ export default function AdminIncoming() {
       let blob: Blob; let name: string;
       if (r.kind === "supplier") {
         const { data, error } = await db.from("supplier_orders")
-          .select("quotation_id,quotation_item_id,supplier_name,status,qty,expected_on,ordered_on,note,item_text,quotations(quotation_id),quotation_items(description,item_notes,item_image_url,measurement,measurement_image_url,catalog_text,catalog_image_url,sketch_url,site_photos,fulfillment_route,stock_decision)")
+          .select("quotation_id,quotation_item_id,supplier_name,status,qty,expected_on,ordered_on,note,item_text,quotations(quotation_id),quotation_items(description,item_notes,item_image_url,measurement,measurement_image_url,catalog_text,catalog_image_url,sketch_url,site_photos,fulfillment_route,stock_decision,display_order)")
           .eq("quotation_id", r.quotation_id).in("status", ["ordered", "received"]);
         if (error) throw new Error(error.message);
         const info = creditorPdfForOrder(data ?? [], r.maker_name ?? "", r.quotation_id);

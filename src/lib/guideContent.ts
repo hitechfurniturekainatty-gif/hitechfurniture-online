@@ -958,6 +958,7 @@ export const CHAPTERS: GuideChapter[] = [
         bullets: [
           "Fixed: items with more than one photo showed a broken picture in Supplier Orders, Incoming items, Warehouse, Leads and the measurement reply. The first photo now shows.",
           "Supplier Orders → Waiting is grouped by quotation and creditor, with a ഒറ്റ PDF button: one PDF for all items of that quotation given to that creditor.",
+          "Creditor / job work slip: every photo of the item (item, cloth, catalogue, sketch, measurement, site) is now printed large, two in a row, with the quantity, sizes and notes above it. Items follow the quotation's order. If a photo cannot load, the slip says PHOTO NOT LOADED: make the PDF again.",
         ],
       },
       {

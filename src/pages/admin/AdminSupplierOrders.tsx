@@ -149,7 +149,7 @@ function SupplierOrdersPage() {
       const ordersForQuote = [];
       for (let offset = 0; ; offset += 200) {
         const { data, error } = await db.from("supplier_orders")
-          .select("quotation_id,quotation_item_id,supplier_name,status,qty,expected_on,ordered_on,note,item_text,quotations(quotation_id),quotation_items(description,item_notes,item_image_url,measurement,measurement_image_url,catalog_text,catalog_image_url,sketch_url,site_photos,fulfillment_route,stock_decision)")
+          .select("quotation_id,quotation_item_id,supplier_name,status,qty,expected_on,ordered_on,note,item_text,quotations(quotation_id),quotation_items(description,item_notes,item_image_url,measurement,measurement_image_url,catalog_text,catalog_image_url,sketch_url,site_photos,fulfillment_route,stock_decision,display_order)")
           .eq("quotation_id", quoteId).in("status", ["ordered", "received"]).order("id").range(offset, offset + 199);
         if (error) throw new Error(error.message);
         ordersForQuote.push(...(data ?? []));

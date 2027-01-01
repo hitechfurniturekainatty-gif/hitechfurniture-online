@@ -21,7 +21,7 @@ async function imageCount(blob: Blob): Promise<number> {
       const ops = await (await doc.getPage(p)).getOperatorList();
       n += ops.fnArray.filter((f: number) => f === OPS.paintImageXObject || f === OPS.paintInlineImageXObject).length;
     }
-    return n;
+    return n - doc.numPages; // the logo is printed on every page
   } finally {
     await doc.destroy();
   }

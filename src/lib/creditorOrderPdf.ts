@@ -5,7 +5,7 @@ type Item = {
   description?: string | null; item_notes?: string | null; item_image_url?: string | null;
   measurement?: string | null; measurement_image_url?: string | null; catalog_text?: string | null;
   catalog_image_url?: string | null; sketch_url?: string | null; site_photos?: string | null;
-  fulfillment_route?: string | null; stock_decision?: string | null;
+  fulfillment_route?: string | null; stock_decision?: string | null; display_order?: number | null;
 };
 
 export type CreditorPdfOrder = {
@@ -62,7 +62,9 @@ export function creditorPdfGroups(rows: CreditorPdfOrder[]) {
 
 export function creditorPdfForOrder(rows: CreditorPdfOrder[], name: string, quoteId: string): JobWorkPdfData {
   const selected = rows.filter(row => row.quotation_id === quoteId && row.quotation_item_id
-    && creditorKey(row.supplier_name) === creditorKey(name) && ["ordered", "received"].includes(row.status));
+    && creditorKey(row.supplier_name) === creditorKey(name) && ["ordered", "received"].includes(row.status))
+    // Same item order as the quotation.
+    .sort((a, b) => (a.quotation_items?.display_order ?? 1e9) - (b.quotation_items?.display_order ?? 1e9));
   if (!selected.length) throw new Error("No active assignments for this creditor and customer order.");
   const due = new Set(selected.map(row => row.expected_on));
   return sanitizeCreditorWorkPdf({
