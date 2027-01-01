@@ -1,3 +1,4 @@
+import { firstUrl } from "@/lib/firstUrl";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -137,7 +138,7 @@ function LeadsPage() {
           </DetailSection>
           <DetailSection icon={ClipboardList} title="ആവശ്യം · Requirement">
             <Textarea aria-label="Requirement" placeholder="എന്താണ് വേണ്ടത്? Size, colour, budget…" value={edit.requirement??""} onChange={e=>setEdit({...edit,requirement:e.target.value})}/>
-            {edit.item_image_url&&<img src={edit.item_image_url} alt="Customer reference" className="mt-3 max-h-44 rounded-lg border object-contain"/>}
+            {firstUrl(edit.item_image_url)&&<img src={firstUrl(edit.item_image_url)!} alt="Customer reference" className="mt-3 max-h-44 rounded-lg border object-contain"/>}
           </DetailSection>
           <DetailSection icon={CalendarClock} title="Follow-up">
             <div className="space-y-3">

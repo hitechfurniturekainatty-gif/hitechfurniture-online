@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Clock3, Copy, Loader2, MessageCircle, PackagePlus, Phone, PhoneCall, RefreshCw, Truck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, Copy, FileDown, Loader2, MessageCircle, PackagePlus, Phone, PhoneCall, RefreshCw, Truck, XCircle } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { CustomOrderCreditorPicker } from "@/components/admin/CustomOrderCreditorPicker";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { isCustomItem } from "@/lib/orderPhotoGate";
 import { creditorPdfForOrder } from "@/lib/creditorOrderPdf";
 import { creditorDue, creditorReminderText, creditorWaitingReport, creditorWhatsAppUrl, groupCreditorQuotations } from "@/lib/creditorQuotationGroups";
 import { downloadBlob } from "@/lib/downloadBlob";
+import { firstUrl } from "@/lib/firstUrl";
 import { assignCreditorItems, bulkImportWorkCreditors, creditorKey, loadArchivedWorkCreditors, loadWorkCreditors, registerWorkCreditor, setWorkCreditorArchived, type WorkCreditor } from "@/lib/workCreditors";
 
 // Supplier Orders: every custom piece (and stock purchase) ordered from a supplier, with the
@@ -65,9 +66,11 @@ const orderImage = (o: Order) => {
   return qi?.item_image_url || qi?.sketch_url || catalog || o.products?.primary_image_url || null;
 };
 
-function Thumb({ src }: { src: string | null }) {
+// An item can hold several photos in one field (one link per line): show the first one.
+function Thumb({ src: value }: { src: string | null }) {
+  const src = firstUrl(value);
   return src
-    ? <img src={src} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-lg border object-cover" />
+    ? <img src={src} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg border object-cover" />
     : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border bg-muted text-[10px] text-muted-foreground">No photo</div>;
 }
 
@@ -259,6 +262,18 @@ function SupplierOrdersPage() {
   const buyRows = onlyQuote ? toBuy.filter((r) => (r.orders ?? []).some((o) => o.quotation_id === onlyQuote)) : toBuy;
   const todoCount = todoRows.length + buyRows.length;
   const waiting = inQuote(orders.filter((o) => o.status === "ordered"));
+  // Waiting list: one block per quotation and creditor, so one PDF covers everything given to that creditor.
+  const waitingGroups = (() => {
+    const g = new Map<string, { key: string; quoteId: string | null; reference: string; supplier: string; rows: Order[] }>();
+    waiting.forEach((o) => {
+      const key = JSON.stringify([o.quotation_id, creditorKey(o.supplier_name)]);
+      const group = g.get(key) ?? { key, quoteId: o.quotation_id, supplier: o.supplier_name, rows: [],
+        reference: o.quotation_id ? o.quotations?.quotation_id || o.quotations?.party_name || "Quotation" : "Stock purchase" };
+      group.rows.push(o);
+      g.set(key, group);
+    });
+    return [...g.values()];
+  })();
   const arrivedRows = inQuote(orders.filter((o) => o.status === "received" && !!o.quotation_id && !o.customer_told_at));
   const done = inQuote(orders.filter((o) => o.status !== "ordered" && !(o.status === "received" && o.quotation_id && !o.customer_told_at)))
     .sort((x, y) => (y.received_on ?? y.created_at).localeCompare(x.received_on ?? x.created_at));
@@ -552,7 +567,23 @@ function SupplierOrdersPage() {
 
             {tab === "waiting" && (waiting.length === 0
               ? <Empty text="Supplier-ൽ നിന്ന് വരാനുള്ള ഒന്നുമില്ല." />
-              : waiting.map((o) => {
+              : waitingGroups.map((g) => (
+              <section key={g.key} aria-label={`${g.reference} · ${g.supplier}`} className="space-y-2 rounded-xl border bg-muted/30 p-2">
+                <div className="flex flex-wrap items-center gap-2 px-1">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="break-words text-sm font-semibold">{g.quoteId
+                      ? <Link to={`/admin/quotations/${g.quoteId}`} className="text-primary hover:underline">{g.reference}</Link> : g.reference}</p>
+                    <p className="break-words text-xs text-muted-foreground">{g.supplier} · {g.rows.length} item waiting</p>
+                  </div>
+                  {g.quoteId && g.rows.some((o) => o.quotation_item_id) && (
+                    <Button type="button" size="sm" variant="outline" disabled={pdfBusy}
+                      aria-label={`One PDF for ${g.supplier}, ${g.reference}`}
+                      onClick={() => void prepareCreditorPdf(g.supplier, g.quoteId!)}>
+                      <FileDown className="mr-1 h-4 w-4" />{pdfBusy ? "Preparing…" : "ഒറ്റ PDF"}
+                    </Button>
+                  )}
+                </div>
+                {g.rows.map((o) => {
                 const lt = lateness(o.status, o.expected_on, today);
                 return (
                   <div key={o.id} className={`rounded-xl border bg-card p-3 ${lt.kind === "late" ? "border-destructive/40" : ""}`}>
@@ -595,7 +626,9 @@ function SupplierOrdersPage() {
                     </div>
                   </div>
                 );
-              }))}
+                })}
+              </section>
+              )))}
 
             {tab === "creditor" && <div className="flex flex-wrap items-center gap-2">
               <Input aria-label="Search creditors" className="max-w-sm" placeholder="Search creditors" value={creditorSearch} onChange={e => setCreditorSearch(e.target.value)} />

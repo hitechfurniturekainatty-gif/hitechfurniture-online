@@ -206,3 +206,35 @@ it("keeps the same creditor's two quotations in separate sections", async () => 
   expect(within(first).getByRole("button", {name: "Order PDF for DEMO-Q1"})).toBeEnabled();
   expect(within(second).getByRole("button", {name: "Order PDF for DEMO-Q2"})).toBeEnabled();
 });
+
+it("shows the first photo of a multi-photo item and makes one PDF per quotation and creditor from Waiting", async () => {
+  const row = (id: string, supplier: string, images: string) => ({
+    id, quotation_id: "q1", quotation_item_id: "item-" + id, supplier_name: supplier, qty: 1, status: "ordered",
+    ordered_on: "2027-01-01", expected_on: "2027-01-20", created_at: "2027-01-01T09:00:00Z",
+    quotations: { quotation_id: "DEMO-216", party_name: "Demo" },
+    quotation_items: { description: "Cot " + id, item_image_url: images, fulfillment_route: "custom" },
+  });
+  mock.orders = [
+    row("a", "ACP", "https://x.test/1.jpg\nhttps://x.test/2.jpg"),
+    row("b", "ACP", "https://x.test/3.jpg"),
+    row("c", "Other", "https://x.test/4.jpg"),
+  ];
+  mock.pdf.mockResolvedValue(new Blob(["%PDF-1.7"], { type: "application/pdf" }));
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:one"; }
+    static revokeObjectURL() {}
+  });
+  try {
+    open("/admin/supplier-orders?tab=waiting");
+    const block = await screen.findByRole("region", { name: "DEMO-216 · ACP" });
+    expect([...block.querySelectorAll("img")].map(i => i.getAttribute("src"))).toEqual(["https://x.test/1.jpg", "https://x.test/3.jpg"]);
+    fireEvent.click(within(block).getByRole("button", { name: /One PDF for ACP/ }));
+    await screen.findByRole("link", { name: "Preview PDF" });
+    const info = mock.pdf.mock.calls[0][0];
+    expect(info.items.map((i: { description: string }) => i.description)).toEqual(["Cot a", "Cot b"]);
+    expect(info.items[0].item_image_url).toContain("2.jpg");
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});

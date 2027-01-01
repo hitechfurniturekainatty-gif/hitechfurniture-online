@@ -30,8 +30,8 @@ export type GuideChapter = {
   sections: GuideSection[];
 };
 
-export const APP_VERSION = "2.14";
-export const GUIDE_LAST_UPDATED = "2026-12-29";
+export const APP_VERSION = "2.15";
+export const GUIDE_LAST_UPDATED = "2027-01-01";
 
 export const ABOUT = {
   appName: "My Hitech",
@@ -508,7 +508,8 @@ export const CHAPTERS: GuideChapter[] = [
         steps: [
           "Open Orders & Delivery → Supplier Orders. The 'Not ordered yet' tab lists custom items on confirmed orders that nobody has ordered.",
           "When you give an item to a creditor, press 'Ordered from…', type the creditor, their phone, the date given and the date they promised (+7 / +15 / +30 buttons help), and Save. The first call date is set two days before the promised date.",
-          "The item moves to 'Waiting'. Late ones turn red with the number of days late.",
+          "The item moves to 'Waiting', grouped by quotation and creditor. Late ones turn red with the number of days late.",
+          "To send the work to the creditor: on that block press ഒറ്റ PDF. One PDF holds every item of that quotation given to that creditor, with all photos, sizes and notes, and no price or customer phone. Check it, tick the box, then Download or Share. The same PDF is under By creditor as Order PDF. If a quotation is split between two creditors, each gets a separate PDF.",
           "After each call press Followed up: pick where it is (Given, In work, Ready at creditor), change the promised date if they gave a new one, note what they said and pick the next call day.",
           "'By creditor' is the call list: one card per creditor with Call today, late pieces and Copy list to paste to them.",
           "When the piece reaches the shop, press Received. It moves to 'Arrived': pick the delivery day, and pick മലയാളം or English to match how the customer writes (Manglish counts as Malayalam). The message is short and warm and asks the customer to reply 1 (deliver) or 2 (another day). Open it in WhatsApp or copy it, send it yourself, then tap Customer told. A wrong entry: Cancel.",
@@ -950,6 +951,15 @@ export const CHAPTERS: GuideChapter[] = [
     title: "What's new (changelog)",
     audience: ["everyone"],
     sections: [
+      {
+        id: "v2-15",
+        title: "v2.15 — 2027-01-01",
+        audience: ["everyone"],
+        bullets: [
+          "Fixed: items with more than one photo showed a broken picture in Supplier Orders, Incoming items, Warehouse, Leads and the measurement reply. The first photo now shows.",
+          "Supplier Orders → Waiting is grouped by quotation and creditor, with a ഒറ്റ PDF button: one PDF for all items of that quotation given to that creditor.",
+        ],
+      },
       {
         id: "v2-14",
         title: "v2.14 — 2026-12-29",

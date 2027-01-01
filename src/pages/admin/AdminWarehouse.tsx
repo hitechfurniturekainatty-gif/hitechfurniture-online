@@ -1,6 +1,7 @@
 import { warehouseShipmentState } from "@/lib/warehouseShipmentState";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { firstUrl } from "@/lib/firstUrl";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Card, CardContent } from "@/components/ui/card";
@@ -97,7 +98,7 @@ type Group = {
 
 // Custom item: the catalog photo is only a reference model, never the piece in the warehouse.
 const itemImage = (row: WarehouseRow) =>
-  row.item_image_url || (row.fulfillment_route === "custom" ? null : row.catalog_image_url) || row.measurement_image_url || null;
+  firstUrl(row.item_image_url) || (row.fulfillment_route === "custom" ? null : firstUrl(row.catalog_image_url)) || firstUrl(row.measurement_image_url);
 
 const vehicleDisplay = (kind?: string | null, number?: string | null) => {
   if (kind === "outside") return `Outside${number ? ` · ${number}` : ""}`;
@@ -362,7 +363,7 @@ const AdminWarehouse = () => {
               return (
                 <div key={item.id} className="flex items-center gap-3 border-b p-2.5 last:border-b-0">
                   <div className="h-14 w-14 shrink-0 overflow-hidden rounded-md bg-muted">
-                    {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">No photo</div>}
+                    {img ? <img src={img} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">No photo</div>}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">

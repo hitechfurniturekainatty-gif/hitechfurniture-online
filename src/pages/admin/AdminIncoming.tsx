@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { indiaDateKey } from "@/lib/deliveryPlanning";
 import { openWhatsAppApp } from "@/lib/whatsapp";
 import { downloadBlob } from "@/lib/downloadBlob";
+import { firstUrl } from "@/lib/firstUrl";
 import { creditorPdfForOrder, sanitizeCreditorWorkPdf } from "@/lib/creditorOrderPdf";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -228,7 +229,7 @@ export default function AdminIncoming() {
                       const st = incomingState(r, today);
                       return (
                         <div key={r.kind + r.ref_id} className={`flex gap-3 rounded-md border p-2 ${st === "late" ? "border-red-200 bg-red-50/50 dark:bg-red-950/20" : st === "call" ? "border-amber-200 bg-amber-50/50 dark:bg-amber-950/20" : "border-border/60"}`}>
-                          {r.image_url ? <img src={r.image_url} alt="" className="h-14 w-14 shrink-0 rounded-md bg-muted object-contain" loading="lazy" />
+                          {firstUrl(r.image_url) ? <img src={firstUrl(r.image_url)!} alt="" decoding="async" className="h-14 w-14 shrink-0 rounded-md bg-muted object-contain" loading="lazy" />
                             : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-muted">{r.kind === "worker" ? <Hammer className="h-5 w-5 text-muted-foreground" /> : <Truck className="h-5 w-5 text-muted-foreground" />}</div>}
                           <div className="min-w-0 flex-1 space-y-1">
                             <p className="text-sm">{r.item_text} <span className="font-semibold">× {r.qty}</span>{r.kind === "worker" && r.done_qty ? <span className="text-xs text-muted-foreground"> · worker says {r.done_qty} done</span> : null}</p>
